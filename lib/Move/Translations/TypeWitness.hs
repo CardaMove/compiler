@@ -1,4 +1,13 @@
-module Move.Translations.TypeWitness (translateTParamsInRoot, toSnake) where
+module Move.Translations.TypeWitness
+  ( translateTParamsInRoot,
+    toSnake,
+    mapTArgToFArg,
+    rewriteFunctionCalls,
+    mapTParamToFParam,
+    helperTrTypes,
+    assertRenamed,
+  )
+where
 
 import Control.Monad.State
 import Data.Char (toLower)
@@ -43,73 +52,6 @@ translateTParamsInRoot roots = do
     -- Iterator to rewrite function calls
     functionCallsIterator :: Root -> [Root] -> State Int Root
     functionCallsIterator root otherRoots = return $ fst $ traverseRootPostOrder rewriteFunctionCalls traversalIdentity traversalIdentity root () otherRoots
-
-    -- Helper function, used to rewrite a single type argument to a type witness
-    mapTArgToFArg :: Type -> Set.Set Identifier -> IntermediateTypeWitnessExpr
-    mapTArgToFArg (TypeConstructor (LocalNameAccessChain tCons) tArgs) tParams
-      -- If the type constructor is one of the type parameters, rewrite it as its identifier
-      -- Example `T`
-      | Set.member tCons tParams = IntermediateTypeWitnessIdent tCons
-      -- Otherwise, it is a struct or stdlib type and might also have type args itself
-      -- Example `MyStruct`, `u64` or `MyStruct<...>`
-      | otherwise = IntermediateTypeWithnessC (LocalNameAccessChain tCons) $ map (`mapTArgToFArg` tParams) tArgs
-    -- Any non-local type constructor is surely not a type parameter
-    mapTArgToFArg (TypeConstructor tCons tArgs) tParams =
-      IntermediateTypeWithnessC tCons $ map (`mapTArgToFArg` tParams) tArgs
-    mapTArgToFArg t _ = error $ "Unexpected type argument: " ++ show t
-
-    -- Given the current scopes, returns all the identifiers corresponding to type witnesses
-    extractTypeWitnessesFromScopes :: [Scope] -> Set.Set Identifier
-    extractTypeWitnessesFromScopes [] = Set.empty
-    extractTypeWitnessesFromScopes (sc : scs) = extractFromScope sc `Set.union` extractTypeWitnessesFromScopes scs
-      where
-        -- Inner helper function that given a single scope, extracts all the identifiers corresponding to type witnesses
-        -- Note that type witnesses can only be local identifiers
-        extractFromScope :: Scope -> Set.Set Identifier
-        extractFromScope scope = Set.fromList [ident | (LocalNameAccessChain ident, VariableAnnotations _ IntermediateTypeWitnessType) <- Map.toList scope]
-
-    -- Rewrites function calls to add the type witnesses as function parameters
-    rewriteFunctionCalls :: TraversalMapper Expr ()
-    rewriteFunctionCalls expr@(PositionalStructExprOrFunctionCallExpr fc@PositionalStructExprOrFunctionCall {pseofcNameAccessChain, pseofcFields, pseofcTypeArgs}) scopes st =
-      case getNacFromScopes pseofcNameAccessChain scopes of
-        -- In this case, it is a function call and not a positional struct
-        VariableAnnotations _ (TypeArrow _ _) ->
-          let -- Always add the corresponding type witnesses
-              -- NOTE that the identifiers of the type parameters are supplied to `extractTypeWitnessesFromScopes` by extracting the names of the type witnesses
-              -- This relies to the fact that the name of the type parameter and the corresponding type witness must be identical, otherwise a type argument would not be
-              -- recognized as coming from a type param
-              -- The reason for doing this is that the traversal has no way to know the type parameters defined by the current function
-              -- This reasoning requires that the type witnesses have already been inserted into the (caller) function signature
-              pseofcFields' = pseofcFields ++ map (IntermediateExprExpr . IntermediateTypeWitnessExprExpr . (`mapTArgToFArg` extractTypeWitnessesFromScopes scopes)) pseofcTypeArgs
-           in (PositionalStructExprOrFunctionCallExpr $ fc {pseofcFields = pseofcFields'}, st)
-        -- Otherwise, leave the function call / positional struct unchanged
-        _ -> (expr, st)
-    rewriteFunctionCalls expr _scopes st = (expr, st)
-
-    -- Maps any type parameter to a corresponding function parameter
-    -- The function parameter will have the same identifier as the type param, but in snake_case
-    mapTParamToFParam :: TypeParameter -> State Int Parameter
-    mapTParamToFParam TypeParameter {typeIdentifier} = do
-      currUUID <- get
-      put $ currUUID + 1
-      return $ Parameter {parameterIdentifier = toSnake typeIdentifier, parameterUUID = Just currUUID, parameterType = IntermediateTypeWitnessType}
-
-    -- Used to rewrite the occurrencies of type parameters inside the body of the function
-    -- Accepts as input a map consisting in all the original names of the type parameters associated
-    -- with the respective snake_case version
-    --
-    -- Leaves unaltered any non-type parameter occurrence
-    helperTrTypes :: Map.Map Identifier Identifier -> Type -> Type
-    helperTrTypes renames (TypeConstructor (LocalNameAccessChain tCons) tArgs) =
-      TypeConstructor (LocalNameAccessChain $ fromMaybe tCons $ Map.lookup tCons renames) tArgs
-    helperTrTypes _ t = t
-
-    -- Given the map of renamed type parameter identifiers and a type param to renamed, ensures it is present and returns the renamed version
-    assertRenamed :: Map.Map Identifier Identifier -> TypeParameter -> TypeParameter
-    assertRenamed renames tp@TypeParameter {typeIdentifier} =
-      case Map.lookup typeIdentifier renames of
-        Nothing -> error $ "Expected a type parameter to have been renamed: " ++ show tp
-        Just typeIdentifier' -> tp {typeIdentifier = typeIdentifier'}
 
     -- Rewrites any top level definition
     --
@@ -164,6 +106,83 @@ translateTParamsInRoot roots = do
                 }
     -- Otherwise, leaves the top level unchanged
     rewriteTopLevel tl = return tl
+
+-- |
+-- Rewrites a single type argument to a type witness, given the identifiers of the type parameters in scope
+-- (renamed type parameters become `IntermediateTypeWitnessIdent`, every other type a `IntermediateTypeWithnessC`).
+-- Also used by the MSL type witness pass
+mapTArgToFArg :: Type -> Set.Set Identifier -> IntermediateTypeWitnessExpr
+mapTArgToFArg (TypeConstructor (LocalNameAccessChain tCons) tArgs) tParams
+  -- If the type constructor is one of the type parameters, rewrite it as its identifier
+  -- Example `T`
+  | Set.member tCons tParams = IntermediateTypeWitnessIdent tCons
+  -- Otherwise, it is a struct or stdlib type and might also have type args itself
+  -- Example `MyStruct`, `u64` or `MyStruct<...>`
+  | otherwise = IntermediateTypeWithnessC (LocalNameAccessChain tCons) $ map (`mapTArgToFArg` tParams) tArgs
+-- Any non-local type constructor is surely not a type parameter
+mapTArgToFArg (TypeConstructor tCons tArgs) tParams =
+  IntermediateTypeWithnessC tCons $ map (`mapTArgToFArg` tParams) tArgs
+mapTArgToFArg t _ = error $ "Unexpected type argument: " ++ show t
+
+-- |
+-- Given the current scopes, returns all the identifiers corresponding to type witnesses
+extractTypeWitnessesFromScopes :: [Scope] -> Set.Set Identifier
+extractTypeWitnessesFromScopes [] = Set.empty
+extractTypeWitnessesFromScopes (sc : scs) = extractFromScope sc `Set.union` extractTypeWitnessesFromScopes scs
+  where
+    -- Inner helper function that given a single scope, extracts all the identifiers corresponding to type witnesses
+    -- Note that type witnesses can only be local identifiers
+    extractFromScope :: Scope -> Set.Set Identifier
+    extractFromScope scope = Set.fromList [ident | (LocalNameAccessChain ident, VariableAnnotations _ IntermediateTypeWitnessType) <- Map.toList scope]
+
+-- |
+-- Traversal mapper that rewrites function calls to add the type witnesses as function arguments, one per type argument.
+-- Calls are recognised by the callee resolving to a `TypeArrow` in the scopes (positional structs are left unchanged),
+-- so the callee must be in scope. Also used by the MSL type witness pass
+rewriteFunctionCalls :: TraversalMapper Expr ()
+rewriteFunctionCalls expr@(PositionalStructExprOrFunctionCallExpr fc@PositionalStructExprOrFunctionCall {pseofcNameAccessChain, pseofcFields, pseofcTypeArgs}) scopes st =
+  case getNacFromScopes pseofcNameAccessChain scopes of
+    -- In this case, it is a function call and not a positional struct
+    VariableAnnotations _ (TypeArrow _ _) ->
+      let -- Always add the corresponding type witnesses
+          -- NOTE that the identifiers of the type parameters are supplied to `extractTypeWitnessesFromScopes` by extracting the names of the type witnesses
+          -- This relies to the fact that the name of the type parameter and the corresponding type witness must be identical, otherwise a type argument would not be
+          -- recognized as coming from a type param
+          -- The reason for doing this is that the traversal has no way to know the type parameters defined by the current function
+          -- This reasoning requires that the type witnesses have already been inserted into the (caller) function signature
+          pseofcFields' = pseofcFields ++ map (IntermediateExprExpr . IntermediateTypeWitnessExprExpr . (`mapTArgToFArg` extractTypeWitnessesFromScopes scopes)) pseofcTypeArgs
+       in (PositionalStructExprOrFunctionCallExpr $ fc {pseofcFields = pseofcFields'}, st)
+    -- Otherwise, leave the function call / positional struct unchanged
+    _ -> (expr, st)
+rewriteFunctionCalls expr _scopes st = (expr, st)
+
+-- |
+-- Maps any type parameter to a corresponding function parameter acting as type witness, with a fresh UUID.
+-- The function parameter will have the same identifier as the type param, but in snake_case
+mapTParamToFParam :: TypeParameter -> State Int Parameter
+mapTParamToFParam TypeParameter {typeIdentifier} = do
+  currUUID <- get
+  put $ currUUID + 1
+  return $ Parameter {parameterIdentifier = toSnake typeIdentifier, parameterUUID = Just currUUID, parameterType = IntermediateTypeWitnessType}
+
+-- |
+-- Used to rewrite the occurrencies of type parameters inside the body of the function
+-- Accepts as input a map consisting in all the original names of the type parameters associated
+-- with the respective snake_case version
+--
+-- Leaves unaltered any non-type parameter occurrence
+helperTrTypes :: Map.Map Identifier Identifier -> Type -> Type
+helperTrTypes renames (TypeConstructor (LocalNameAccessChain tCons) tArgs) =
+  TypeConstructor (LocalNameAccessChain $ fromMaybe tCons $ Map.lookup tCons renames) tArgs
+helperTrTypes _ t = t
+
+-- |
+-- Given the map of renamed type parameter identifiers and a type param to renamed, ensures it is present and returns the renamed version
+assertRenamed :: Map.Map Identifier Identifier -> TypeParameter -> TypeParameter
+assertRenamed renames tp@TypeParameter {typeIdentifier} =
+  case Map.lookup typeIdentifier renames of
+    Nothing -> error $ "Expected a type parameter to have been renamed: " ++ show tp
+    Just typeIdentifier' -> tp {typeIdentifier = typeIdentifier'}
 
 -- |
 -- Given an identifier, returns its snake_case version, prepended by a `tw_` to avoid name clashes.

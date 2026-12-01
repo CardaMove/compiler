@@ -8,3 +8,10 @@ Confirmed bugs not fixed yet. Remove an entry in the same change that fixes it.
 - **Reproduce:** parse `module A::M { spec schema S<T> {} spec f { include S<u64>; } }` → `Parse error on tokens: [TokenSeparatorSemiColon, …]`. Same for `include S<u64> && …`.
 - **Impact:** valid MSL; the brace form `include S<u64> {};` works, and Bet always uses it. A non-generic `include S;` parses.
 - **Suggested fix:** accept `NameAccessChain TypeArgs` as a term in spec contexts (e.g. parse it as a `NamedStructExpr` with no fields, which `inlineSpecSchemas` already handles), taking care of the `<` / `>` ambiguity with comparisons that `TokenOperatorWhiteLt` resolves today.
+
+## Struct field types are resolved in the scope of the root reading the field
+
+- **Where:** `lib/Move/Translations/Utils.hs`, `inferExprType` on a `DotAccess` (and `resolveParametricType`): the declared type of a field, written with the names visible in the struct's own module (e.g. `value: Coin<CoinType>` in `BetAddr::Bet`), is looked up with `getNacFromScopes` in the scopes of the root that reads the field.
+- **Reproduce:** in a script that imports `BetAddr::Bet` and `aptos_framework::coin::{CoinStore}` but not `Coin` (as `test/Bet/scripts/timeout_round.move`), infer the type of `global<Bet::Bet<CoinType>>(a).value.value` (e.g. as a spec `let` in MSL mode, whose type `translateTParamsInSpecs` forces): `Name access chain not found on the scope: LocalNameAccessChain (Identifier "Coin")`. Found on 2026-11-30 with the `CoinStore { coin: Coin<CoinType> }` stub of `mslStdLibModules`, worked around there by writing the field type fully qualified (`aptos_framework::coin::Coin`).
+- **Impact:** works only when the reading root happens to import the same names; Bet passes today.
+- **Suggested fix:** qualify the field types with the declaring module when building the scope entry of a struct (`getRootIdentifiers` / `buildImportedScope`), so that they resolve in any root importing that module.

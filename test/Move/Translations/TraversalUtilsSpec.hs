@@ -8,7 +8,7 @@ import Move.Lexer (scan)
 import Move.Parser (parse)
 import Move.Translations.TraversalUtils
 import Move.Translations.Utils (VariableAnnotations (VariableAnnotations), annotateBindingsWithUUID, getNacFromScopes, numericType)
-import Move.TranslationsMSL.PreProcessingMSL (annotateSpecBlocks)
+import Move.TranslationsMSL.PreProcessingMSL (annotateSpecBlocks, stripMoveFunctions)
 import Test.Hspec
 
 testTraverseRootPostOrder :: Spec
@@ -246,9 +246,31 @@ testSpecSchemasInScope = describe "Tests that spec schemas are added to the scop
             SpecVariable (Identifier "y") [TypeParameter False (Identifier "U") []] (TypeConstructor (LocalNameAccessChain $ Identifier "U") []) Nothing
           ]
 
+-- |
+-- Tests `traverseRootPostOrderMSL`, which sees the MSL library (spec built-ins and non-CPS library stubs)
+testTraverseRootPostOrderMSL :: Spec
+testTraverseRootPostOrderMSL = describe "Tests the function `traverseRootPostOrderMSL`" $ do
+  it "Resolves the spec built-ins and the MSL library stubs, and infers `old(e)` with the type of `e`" $ do
+    scriptStr <- readFile "test/Move/Translations/files/TraversalUtilsSpec_9.move"
+
+    let script = head $ stripMoveFunctions [annotateSpecBlocks $ parse $ scan scriptStr]
+        -- Collects, at the last member (`ensures stored`), the types of the three spec lets
+        (_, resolved) = traverseRootPostOrderMSL traversalIdentity traversalIdentity specMemberMapper script [] []
+          where
+            specMemberMapper member@(SpecBlockMemberCondition _) scopes state =
+              (member, state ++ [t | name <- ["now", "balance", "stored"], let VariableAnnotations _ t = getNacFromScopes (LocalNameAccessChain $ Identifier name) scopes])
+            specMemberMapper member _ state = (member, state)
+        u64Type = TypeConstructor (LocalNameAccessChain $ Identifier "u64") []
+        boolType = TypeConstructor (LocalNameAccessChain $ Identifier "bool") []
+
+    -- `timestamp::spec_now_seconds()` and the `coin` field of `CoinStore` come from the MSL library stubs
+    resolved `shouldBe` [u64Type, u64Type, boolType]
+
+
 spec :: Spec
 spec = do
   testTraverseRootPostOrder
   testTimestampStdLibImport
   testTraverseSpecBlocks
   testSpecSchemasInScope
+  testTraverseRootPostOrderMSL

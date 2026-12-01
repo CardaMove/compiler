@@ -118,7 +118,7 @@ main = do
 
   when (target /= OffchainOnly) $ case onchainMode of
     MoveMode -> writeOnchain moveTranspiled
-    -- TODO (doc/msl.md, step 6): the MSL mode needs its own validator generation instead of `writeOnchain`
+    -- TODO (doc/msl.md, step 7): the MSL mode needs its own validator generation instead of `writeOnchain`
     MslMode -> mslTranspiler sourceFiles addrAssoc >>= writeOnchain
   when (target /= OnchainOnly) $ do
     offchain <- offchainTranspiler moveTranspiled

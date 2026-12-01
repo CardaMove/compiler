@@ -1,4 +1,4 @@
-module Move.Translations.TraversalUtils (traverseExprPostOrder, traverseRootPostOrder, TraversalMapper, traversalIdentity) where
+module Move.Translations.TraversalUtils (traverseExprPostOrder, traverseRootPostOrder, traverseRootPostOrderMSL, TraversalMapper, traversalIdentity) where
 
 import Control.Monad.State qualified as State
 import Data.Generics.Uniplate.Data (descendM)
@@ -13,6 +13,7 @@ import Move.Translations.Utils
     booleanType,
     extractVariablesFromBindings,
     inferExprType,
+    mslOldBuiltinUUID,
     numericType,
     stdLibAddress,
     unitType,
@@ -120,8 +121,23 @@ traverseSequencePostOrder exprMapper bindsMapper (Sequence {sequenceUses, sequen
 -- (SpecVariable or SpecLet) is added to the local scope
 --
 -- Additionally, allow to pass other modules that might be imported by the traversed one
+--
+-- The library visible to the traversal is the one of the Move runtime mode (`moveStdLibScope`, `moveStdLibModules`);
+-- the MSL passes use `traverseRootPostOrderMSL` instead
 traverseRootPostOrder :: forall state. TraversalMapper Expr state -> TraversalMapper Bindings state -> TraversalMapper SpecBlockMember state -> Root -> state -> [Root] -> (Root, state)
-traverseRootPostOrder exprMapper bindsMapper specMemberMapper root state otherRoots = case root of
+traverseRootPostOrder = traverseRootPostOrderWith moveStdLibScope moveStdLibModules
+
+-- |
+-- Same as `traverseRootPostOrder`, but with the library of the MSL mode (`mslStdLibScope`, `mslStdLibModules`):
+-- the spec built-ins and the non-CPS stubs of the library modules that the specs use
+traverseRootPostOrderMSL :: forall state. TraversalMapper Expr state -> TraversalMapper Bindings state -> TraversalMapper SpecBlockMember state -> Root -> state -> [Root] -> (Root, state)
+traverseRootPostOrderMSL = traverseRootPostOrderWith mslStdLibScope mslStdLibModules
+
+-- |
+-- Implementation of `traverseRootPostOrder` and `traverseRootPostOrderMSL`, given the library scope (built-in functions)
+-- and the library modules (resolving the imports of non-project modules) visible to the traversal
+traverseRootPostOrderWith :: forall state. Scope -> [Module] -> TraversalMapper Expr state -> TraversalMapper Bindings state -> TraversalMapper SpecBlockMember state -> Root -> state -> [Root] -> (Root, state)
+traverseRootPostOrderWith stdLibScope stdLibModules exprMapper bindsMapper specMemberMapper root state otherRoots = case root of
   RModule rModule@Module {moduleTopLevels} ->
     let (mappedTopLevels, stateAfterTraversal) = traversalHelper moduleTopLevels
      in (RModule $ rModule {moduleTopLevels = mappedTopLevels}, stateAfterTraversal)
@@ -130,8 +146,8 @@ traverseRootPostOrder exprMapper bindsMapper specMemberMapper root state otherRo
      in (RScript $ rScript {scriptTopLevels = mappedTopLevels}, stateAfterTraversal)
   where
     -- Only modules can be imported, so discard any script
-    -- Additionally, add the modules provided by the Move stdlib
-    otherModules = [m | RModule m <- otherRoots] ++ moveStdLibModules
+    -- Additionally, add the modules provided by the library
+    otherModules = [m | RModule m <- otherRoots] ++ stdLibModules
 
     traversalHelper topLevels =
       let --
@@ -141,7 +157,7 @@ traverseRootPostOrder exprMapper bindsMapper specMemberMapper root state otherRo
           moduleScope :: Scope = Map.fromList (localScope ++ buildImportedScope moduleUses otherModules)
 
           -- Add the std lib to the scope
-          topLevelScope :: [Scope] = [moduleScope, moveStdLibScope]
+          topLevelScope :: [Scope] = [moduleScope, stdLibScope]
 
           (stateAfterTraversal, mappedTopLevels) = mapAccumL topLevelMap state topLevels
             where
@@ -417,6 +433,97 @@ moveStdLibModules =
           ]
       }
   ]
+
+-- |
+-- The built-in functions of the MSL mode, recognised by name in the specs (doc/msl.md, step 6).
+--
+-- As in `moveStdLibScope`, the built-ins with a type parameter have a final parameter for the type witness, which the
+-- call sites get only from the MSL type witness pass (`translateTParamsInSpecs`). Addresses are passed by value.
+-- `old` is called without type arguments, so it never gets a witness argument, and `inferExprType`
+-- gives `old(e)` the type of `e` (it is recognised by its UUID, `mslOldBuiltinUUID`)
+mslStdLibScope :: Scope
+mslStdLibScope =
+  Map.fromList
+    [ (LocalNameAccessChain $ Identifier "global", VariableAnnotations (Just $ -10) (TypeArrow [Identifier "T"] [addressType, IntermediateTypeWitnessType, tType])),
+      (LocalNameAccessChain $ Identifier "exists", VariableAnnotations (Just $ -11) (TypeArrow [Identifier "T"] [addressType, IntermediateTypeWitnessType, booleanType])),
+      (LocalNameAccessChain $ Identifier "publish", VariableAnnotations (Just $ -12) (TypeArrow [Identifier "T"] [addressType, tType, IntermediateTypeWitnessType, booleanType])),
+      (LocalNameAccessChain $ Identifier "remove", VariableAnnotations (Just $ -13) (TypeArrow [Identifier "T"] [addressType, IntermediateTypeWitnessType, booleanType])),
+      (LocalNameAccessChain $ Identifier "old", VariableAnnotations (Just mslOldBuiltinUUID) (TypeArrow [Identifier "T"] [tType, IntermediateTypeWitnessType, tType]))
+    ]
+  where
+    addressType = TypeConstructor (LocalNameAccessChain $ Identifier "address") []
+    tType = TypeConstructor (LocalNameAccessChain $ Identifier "T") []
+
+-- |
+-- The library modules visible to the MSL passes, used to resolve the imports of non-project modules in the specs.
+-- Unlike `moveStdLibModules`, these are plain (non-CPS, no type witness) declarations, as seen by the specs.
+-- Numbers are typed `u64` for now (MSL would use `num`)
+mslStdLibModules :: [Module]
+mslStdLibModules =
+  [ Module
+      { moduleAddress = stdLibAddress,
+        moduleIdentifier = Identifier "signer",
+        moduleTopLevels =
+          [ TopLevelFunction $
+              stubFunction "address_of" [Parameter {parameterIdentifier = Identifier "s", parameterType = TypeImmutableRef $ TypeConstructor (LocalNameAccessChain $ Identifier "signer") [], parameterUUID = Nothing}] (TypeConstructor (LocalNameAccessChain $ Identifier "address") [])
+          ]
+      },
+    Module
+      { moduleAddress = aptosFrameworkLibAddress,
+        moduleIdentifier = Identifier "timestamp",
+        moduleTopLevels =
+          [ TopLevelNamedStruct $
+              NamedStruct
+                { namedStructIdentifier = Identifier "CurrentTimeMicroseconds",
+                  namedStructTypeParameters = [],
+                  namedStructAbilities = [Key],
+                  namedStructFields = [NamedField {fieldIdentifier = Identifier "microseconds", fieldType = u64Type}]
+                },
+            TopLevelFunction $ stubFunction "spec_now_seconds" [] u64Type
+          ]
+      },
+    Module
+      { moduleAddress = aptosFrameworkLibAddress,
+        moduleIdentifier = Identifier "coin",
+        moduleTopLevels =
+          [ TopLevelNamedStruct $
+              NamedStruct
+                { namedStructIdentifier = Identifier "Coin",
+                  namedStructTypeParameters = [coinTypeParameter],
+                  namedStructAbilities = [Store],
+                  namedStructFields = [NamedField {fieldIdentifier = Identifier "value", fieldType = u64Type}]
+                },
+            TopLevelNamedStruct $
+              NamedStruct
+                { namedStructIdentifier = Identifier "CoinStore",
+                  namedStructTypeParameters = [coinTypeParameter],
+                  namedStructAbilities = [Key],
+                  -- The field type is fully qualified: field types are resolved in the scope of the root reading the field,
+                  -- which may import `CoinStore` but not `Coin`
+                  namedStructFields = [NamedField {fieldIdentifier = Identifier "coin", fieldType = TypeConstructor (UnaliasedNameAccessChain aptosFrameworkLibAddress (Identifier "coin") (Identifier "Coin")) [TypeConstructor (LocalNameAccessChain $ Identifier "CoinType") []]}]
+                }
+          ]
+      }
+  ]
+  where
+    u64Type = TypeConstructor (LocalNameAccessChain $ Identifier "u64") []
+    coinTypeParameter = TypeParameter {typeParameterIsPhantom = True, typeIdentifier = Identifier "CoinType", typeConstraints = []}
+
+    -- Builds a public, bodiless function declaration with no type parameters, for a library stub
+    stubFunction :: String -> [Parameter] -> Type -> Function
+    stubFunction name parameters returnType =
+      Function
+        { functionHasNativeModifier = False,
+          functionVisibilityModifier = Just VisibilityModifierPublic,
+          functionHasEntryModifier = False,
+          functionName = Identifier name,
+          functionTypeParameters = [],
+          functionParameters = parameters,
+          functionReturnType = Just returnType,
+          functionAcquires = [],
+          functionBody = Nothing,
+          functionUUID = Nothing
+        }
 
 -- |
 -- Given multiple imports via Uses and the list of all the other available modules,

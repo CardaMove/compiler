@@ -40,6 +40,7 @@ library
       Move.Translations.Utils
       Move.TranslationsMSL.PreProcessingMSL
       Move.TranslationsMSL.SpecInlining
+      Move.TranslationsMSL.TypeWitnessMSL
       Move.Transpiler
       TypeScript.EntryPointGenerator
       TypeScript.TypeScriptGenerator
@@ -115,6 +116,7 @@ test-suite cardamove-test
       Move.Translations.UtilsSpec
       Move.TranslationsMSL.PreProcessingMSLSpec
       Move.TranslationsMSL.SpecInliningSpec
+      Move.TranslationsMSL.TypeWitnessMSLSpec
       Move.TranspilerSpec
       TypeScript.TypeScriptGeneratorSpec
       Paths_cardamove

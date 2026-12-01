@@ -3,6 +3,7 @@ module Move.Translations.Utils
     booleanType,
     numericType,
     addressType,
+    mslOldBuiltinUUID,
     VariableAnnotations (..),
     Scope,
     cpsIdentifier,
@@ -74,6 +75,12 @@ cpsIdentifier = Identifier "cps_state"
 -- The named address representing the folder where the Aiken stdlib can be found
 utilsLibAddress :: Address
 utilsLibAddress = NamedAddress $ Identifier "utils"
+
+-- |
+-- The UUID of the MSL built-in `old` in the MSL library scope (`mslStdLibScope` in `TraversalUtils`),
+-- used by `inferExprType` to recognise it
+mslOldBuiltinUUID :: AnnotatedUUID
+mslOldBuiltinUUID = -14
 
 -- |
 -- The named address for Move stdlib modules
@@ -361,6 +368,14 @@ inferExprType (NamedStructExprExpr expr@(NamedStructExpr {nseNameAccessChain, ns
         then error $ "Found a named struct expression with wrong number of type arguments: " ++ show expr
         else TypeConstructor nseNameAccessChain nseTypeArgs
     _ -> error $ "Found a named struct expression that does not correspond to a struct declaration: " ++ show expr
+-- The MSL built-in `old(e)` (recognised by the UUID of its entry in the MSL library scope) has the type of `e`.
+-- It is called without type arguments, so the general rule below would fail
+inferExprType (PositionalStructExprOrFunctionCallExpr (PositionalStructExprOrFunctionCall {pseofcNameAccessChain, pseofcFields = [oldExpr]})) scopes
+  | isMslOld = inferExprType oldExpr scopes
+  where
+    isMslOld = case [annot | scope <- scopes, Just annot <- [Map.lookup pseofcNameAccessChain scope]] of
+      VariableAnnotations (Just uuid) _ : _ -> uuid == mslOldBuiltinUUID
+      _ -> False
 -- Positional struct expression or function call
 -- TODO: type parameters for now are ignored (for structs)
 -- FIXME: follow what done for named structs

@@ -97,6 +97,14 @@ testStripMoveFunctions = describe "Tests the function `stripMoveFunctions`" $ do
     -- while the module import, the schema import and `std::signer::{address_of}` (not a user module) are kept
     stripMoveFunctions roots `shouldBe` expectedRoots
 
+  it "Removes the imports of library modules (and their members) that no remaining top level references" $ do
+    moduleStr <- readFile "test/Move/TranslationsMSL/files/PreProcessingMSLSpec_7.move"
+    expectedStr <- readFile "test/Move/TranslationsMSL/files/PreProcessingMSLSpec_8.move"
+
+    -- `std::timestamp`, the aliased `aptos_framework::timestamp` and `borrow_address` were used only by the function;
+    -- `CoinStore` is referenced only through the module qualifier, which keeps `Self`; `Coin` is used by the struct
+    stripMoveFunctions [parse $ scan moduleStr] `shouldBe` [parse $ scan expectedStr]
+
   it "Keeps the spec block annotations computed before stripping the functions" $ do
     moduleStr <- readFile "test/Move/TranslationsMSL/files/PreProcessingMSLSpec_3.move"
 

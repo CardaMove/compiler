@@ -14,6 +14,7 @@ import Move.Translations.TypeWitness (translateTParamsInRoot)
 import Move.Translations.Utils (annotateBindingsWithUUID, tryIO)
 import Move.TranslationsMSL.PreProcessingMSL (annotateSpecBlocks, stripMoveFunctions)
 import Move.TranslationsMSL.SpecInlining (inlineSpecSchemas)
+import Move.TranslationsMSL.TypeWitnessMSL (translateTParamsInSpecs)
 
 -- |
 -- Given the whole parsed ASTs, translates them for the Move runtime on-chain mode and for the off-chain target.
@@ -41,8 +42,8 @@ moveTranspiler files addrAssoc = do
 -- |
 -- Given the whole parsed ASTs, translates them for the MSL on-chain mode (the default `--onchain-mode` is `move`).
 -- Not implemented yet: it runs the passes written so far (`annotateSpecBlocks`, `stripMoveFunctions`,
--- `inlineSpecSchemas`, `annotateBindingsWithUUID`), then always fails, since the MSL validator generation
--- does not exist yet (step 6 of doc/msl.md); its signature is a placeholder until then
+-- `inlineSpecSchemas`, `annotateBindingsWithUUID`, `translateTParamsInSpecs`), then always fails, since the MSL validator generation
+-- does not exist yet (steps 6 and 7 of doc/msl.md); its signature is a placeholder until then
 mslTranspiler :: [(FilePath, Root)] -> AddrAssociations -> IO [(FilePath, Root)]
 mslTranspiler files _addrAssoc = do
   -- Each step is fully evaluated (via `show`) so that its errors surface before the final failure
@@ -52,13 +53,22 @@ mslTranspiler files _addrAssoc = do
 
   step3Inlined <- tryIO "inlineSpecSchemas" $ forceRoots $ inlineSpecSchemas step2NoFunctions
 
-  _step4UUIDs <- tryIO "annotateBindingsWithUUID" $ forceRoots $ evalState (mapM annotateBindingsWithUUID step3Inlined) 0
+  (step4UUIDs, uuidAfterAnnotations) <- tryIO "annotateBindingsWithUUID" $ forceRootsWithState $ runState (mapM annotateBindingsWithUUID step3Inlined) 0
+
+  _step5TypeWitness <- tryIO "translateTParamsInSpecs" $ forceRoots $ evalState (translateTParamsInSpecs step4UUIDs) uuidAfterAnnotations
 
   ioError $ userError "The MSL on-chain mode is not implemented yet: use `--onchain-mode move`"
   where
     -- Fully evaluates the given roots (by printing them) and returns them
     forceRoots :: [Root] -> IO [Root]
     forceRoots roots = evaluate (length (show roots)) >> return roots
+
+    -- Same as `forceRoots`, for roots paired with the UUID counter of the pass
+    forceRootsWithState :: ([Root], Int) -> IO ([Root], Int)
+    forceRootsWithState (roots, uuid) = do
+      roots' <- forceRoots roots
+      uuid' <- evaluate uuid
+      return (roots', uuid')
 
 -- |
 -- Given the output of `moveTranspiler`, applies the passes needed only by the off-chain (TypeScript) target.

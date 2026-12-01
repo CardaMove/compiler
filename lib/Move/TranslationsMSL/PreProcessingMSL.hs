@@ -1,8 +1,11 @@
 module Move.TranslationsMSL.PreProcessingMSL (annotateSpecBlocks, stripMoveFunctions, stripUseMembers) where
 
+import Data.Generics.Uniplate.Data (universeBi)
 import Data.List (find)
 import Data.Maybe (mapMaybe)
+import Data.Set qualified as Set
 import Move.AST
+import Move.Translations.SpecBlocks (useMemberNacs, usesModule)
 
 -- |
 -- First pass of the MSL pipeline (`mslTranspiler`), to be run before any traversal of the AST.
@@ -34,8 +37,12 @@ annotateTopLevels topLevels = map annotateTopLevel topLevels
 --
 -- Given all the roots of the project, removes every function declaration (`TopLevelFunction`) from modules and scripts,
 -- and the use members importing a function declared by one of the given modules (user-defined functions).
--- A use left with no members is removed; module imports (`use M;`, `Self`) and the imports of modules
--- that are not among the given roots (e.g. `std::signer`) are kept
+-- A use left with no members is removed; module imports (`use M;`, `Self`) of project modules are kept.
+--
+-- Then, the imports of modules that are not among the given roots (library modules, e.g. `std::signer`) are kept only
+-- where the remaining top levels still reference them: an unreferenced member is removed (`Self` and module imports
+-- are referenced through the module qualifier), and so is a use left with no members (user, 2026-11-30: e.g. Bet's
+-- `use std::timestamp;`, used only by its Move code, whose module the MSL library does not declare)
 stripMoveFunctions :: [Root] -> [Root]
 stripMoveFunctions roots = map stripRoot roots
   where
@@ -47,11 +54,41 @@ stripMoveFunctions roots = map stripRoot roots
 
     -- Drops the functions and strips the uses, leaving the other top levels untouched
     stripTopLevels :: [TopLevel] -> [TopLevel]
-    stripTopLevels = mapMaybe stripTopLevel
+    stripTopLevels = stripUnusedLibraryUses . mapMaybe stripTopLevel
       where
         stripTopLevel (TopLevelFunction _) = Nothing
         stripTopLevel (TopLevelUse use) = TopLevelUse <$> stripUseMembers userModules functionNames use
         stripTopLevel otherTopLevel = Just otherTopLevel
+
+    -- Removes the imports of library modules (not among the project modules) that no other top level references
+    stripUnusedLibraryUses :: [TopLevel] -> [TopLevel]
+    stripUnusedLibraryUses topLevels = mapMaybe stripUse topLevels
+      where
+        referenced = Set.fromList (universeBi [tl | tl <- topLevels, not (isUse tl)] :: [NameAccessChain])
+
+        isUse (TopLevelUse _) = True
+        isUse _ = False
+
+        stripUse (TopLevelUse use)
+          | not (isUserModule use) = TopLevelUse <$> keepReferenced use
+        stripUse topLevel = Just topLevel
+
+        -- Keeps the referenced members of a library use (Nothing if none is left)
+        keepReferenced :: Use -> Maybe Use
+        keepReferenced use@Use {useMembers = []} = if moduleReferenced use then Just use else Nothing
+        keepReferenced use@Use {useMembers} =
+          case filter (memberReferenced use) useMembers of
+            [] -> Nothing
+            members' -> Just use {useMembers = members'}
+
+        moduleReferenced use = any (usesModule use) (Set.toList referenced)
+
+        memberReferenced use UseMember {useMemberIdentifier = Identifier "Self"} = moduleReferenced use
+        memberReferenced _ member = any (`Set.member` referenced) (useMemberNacs member)
+
+    -- Whether a use imports one of the project modules
+    isUserModule :: Use -> Bool
+    isUserModule Use {useAddress, useIdentifier} = any (\m -> moduleAddress m == useAddress && moduleIdentifier m == useIdentifier) userModules
 
     -- The names of the functions declared by a module
     functionNames :: Module -> [Identifier]

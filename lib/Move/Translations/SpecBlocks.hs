@@ -1,4 +1,4 @@
-module Move.Translations.SpecBlocks (stripSpecBlocksInRoot) where
+module Move.Translations.SpecBlocks (stripSpecBlocksInRoot, usesModule, useMemberNacs) where
 
 import Data.Generics.Uniplate.Data (universeBi)
 import Data.Set qualified as Set
@@ -39,16 +39,20 @@ stripSpecBlocks topLevels = concatMap stripTopLevel topLevels
     useNacs :: Use -> [NameAccessChain]
     useNacs use = filter (usesModule use) (Set.toList (Set.union usedInSpecs usedInCode)) ++ concatMap useMemberNacs (useMembers use)
 
-    -- Whether a name access chain is qualified by the module imported by a `use` (also when the `use` imports `Self`)
-    usesModule :: Use -> NameAccessChain -> Bool
-    usesModule Use {useIdentifier, useAlias} (AliasedNameAccessChain qualifier _) = qualifier `elem` (useIdentifier : maybe [] pure useAlias)
-    usesModule Use {useAddress, useIdentifier} (UnaliasedNameAccessChain address ident _) = address == useAddress && ident == useIdentifier
-    usesModule _ (LocalNameAccessChain _) = False
+-- |
+-- Whether a name access chain is qualified by the module imported by a `use` (also when the `use` imports `Self`).
+-- Also used by `stripMoveFunctions` (MSL mode)
+usesModule :: Use -> NameAccessChain -> Bool
+usesModule Use {useIdentifier, useAlias} (AliasedNameAccessChain qualifier _) = qualifier `elem` (useIdentifier : maybe [] pure useAlias)
+usesModule Use {useAddress, useIdentifier} (UnaliasedNameAccessChain address ident _) = address == useAddress && ident == useIdentifier
+usesModule _ (LocalNameAccessChain _) = False
 
-    -- The local names a use member is reachable with. `Self` brings in only the module qualifier, handled by `usesModule`
-    useMemberNacs :: UseMember -> [NameAccessChain]
-    useMemberNacs UseMember {useMemberIdentifier = Identifier "Self"} = []
-    useMemberNacs UseMember {useMemberIdentifier, useMemberUseAlias} = map LocalNameAccessChain (useMemberIdentifier : maybe [] pure useMemberUseAlias)
+-- |
+-- The local names a use member is reachable with. `Self` brings in only the module qualifier, handled by `usesModule`.
+-- Also used by `stripMoveFunctions` (MSL mode)
+useMemberNacs :: UseMember -> [NameAccessChain]
+useMemberNacs UseMember {useMemberIdentifier = Identifier "Self"} = []
+useMemberNacs UseMember {useMemberIdentifier, useMemberUseAlias} = map LocalNameAccessChain (useMemberIdentifier : maybe [] pure useMemberUseAlias)
 
 -- |
 -- Whether a top level belongs to the Move code, i.e. it is neither a spec block nor a `use` declaration.
