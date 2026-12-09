@@ -38,6 +38,7 @@ library
       Move.Translations.TraversalUtils
       Move.Translations.TypeWitness
       Move.Translations.Utils
+      Move.TranslationsMSL.MSLUtils
       Move.TranslationsMSL.PreProcessingMSL
       Move.TranslationsMSL.SpecInlining
       Move.TranslationsMSL.TypeWitnessMSL
@@ -114,6 +115,7 @@ test-suite cardamove-test
       Move.Translations.TraversalUtilsSpec
       Move.Translations.TypeWitnessSpec
       Move.Translations.UtilsSpec
+      Move.TranslationsMSL.MSLUtilsSpec
       Move.TranslationsMSL.PreProcessingMSLSpec
       Move.TranslationsMSL.SpecInliningSpec
       Move.TranslationsMSL.TypeWitnessMSLSpec

@@ -12,6 +12,7 @@ import Move.Translations.Scopes (addLocalScopeInRoot, markVariablesForLocalScope
 import Move.Translations.SpecBlocks (stripSpecBlocksInRoot)
 import Move.Translations.TypeWitness (translateTParamsInRoot)
 import Move.Translations.Utils (annotateBindingsWithUUID, tryIO)
+import Move.TranslationsMSL.MSLUtils (rewriteMSLBuiltinsAsIR)
 import Move.TranslationsMSL.PreProcessingMSL (annotateSpecBlocks, stripMoveFunctions)
 import Move.TranslationsMSL.SpecInlining (inlineSpecSchemas)
 import Move.TranslationsMSL.TypeWitnessMSL (translateTParamsInSpecs)
@@ -42,7 +43,7 @@ moveTranspiler files addrAssoc = do
 -- |
 -- Given the whole parsed ASTs, translates them for the MSL on-chain mode (the default `--onchain-mode` is `move`).
 -- Not implemented yet: it runs the passes written so far (`annotateSpecBlocks`, `stripMoveFunctions`,
--- `inlineSpecSchemas`, `annotateBindingsWithUUID`, `translateTParamsInSpecs`), then always fails, since the MSL validator generation
+-- `inlineSpecSchemas`, `annotateBindingsWithUUID`, `translateTParamsInSpecs`, `rewriteMSLBuiltinsAsIR`), then always fails, since the MSL validator generation
 -- does not exist yet (steps 6 and 7 of doc/msl.md); its signature is a placeholder until then
 mslTranspiler :: [(FilePath, Root)] -> AddrAssociations -> IO [(FilePath, Root)]
 mslTranspiler files _addrAssoc = do
@@ -55,7 +56,11 @@ mslTranspiler files _addrAssoc = do
 
   (step4UUIDs, uuidAfterAnnotations) <- tryIO "annotateBindingsWithUUID" $ forceRootsWithState $ runState (mapM annotateBindingsWithUUID step3Inlined) 0
 
-  _step5TypeWitness <- tryIO "translateTParamsInSpecs" $ forceRoots $ evalState (translateTParamsInSpecs step4UUIDs) uuidAfterAnnotations
+  -- NOTE: The UUID counter after `translateTParamsInSpecs` will be needed by the MSL polymorphism pass;
+  -- `rewriteMSLBuiltinsAsIR` creates no UUID, so it does not take part in the threading
+  step5TypeWitness <- tryIO "translateTParamsInSpecs" $ forceRoots $ evalState (translateTParamsInSpecs step4UUIDs) uuidAfterAnnotations
+
+  _step6Builtins <- tryIO "rewriteMSLBuiltinsAsIR" $ forceRoots $ rewriteMSLBuiltinsAsIR step5TypeWitness
 
   ioError $ userError "The MSL on-chain mode is not implemented yet: use `--onchain-mode move`"
   where

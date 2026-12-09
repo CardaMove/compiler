@@ -1,0 +1,329 @@
+RModule (
+  Module {
+    moduleAddress = NamedAddress (Identifier "NamedAddr"),
+    moduleIdentifier = Identifier "MSLUtils",
+    moduleTopLevels = [
+      TopLevelUse (
+        Use {
+          useAddress = NamedAddress (Identifier "std"),
+          useIdentifier = Identifier "signer",
+          useAlias = Nothing,
+          useMembers = [UseMember {useMemberIdentifier = Identifier "address_of", useMemberUseAlias = Nothing}]
+        }
+      ),
+      TopLevelNamedStruct (
+        NamedStruct {
+          namedStructIdentifier = Identifier "Box",
+          namedStructTypeParameters = [
+            TypeParameter {typeParameterIsPhantom = False, typeIdentifier = Identifier "tw_t", typeConstraints = []}
+          ],
+          namedStructAbilities = [Key,Store],
+          namedStructFields = [
+            NamedField {
+              fieldIdentifier = Identifier "value",
+              fieldType = TypeConstructor (LocalNameAccessChain (Identifier "tw_t")) []
+            }
+          ]
+        }
+      ),
+      TopLevelNamedStruct (
+        NamedStruct {
+          namedStructIdentifier = Identifier "Counter",
+          namedStructTypeParameters = [
+            TypeParameter {
+              typeParameterIsPhantom = True,
+              typeIdentifier = Identifier "tw_coin_type",
+              typeConstraints = []
+            }
+          ],
+          namedStructAbilities = [Key],
+          namedStructFields = [
+            NamedField {
+              fieldIdentifier = Identifier "amount",
+              fieldType = TypeConstructor (LocalNameAccessChain (Identifier "u64")) []
+            }
+          ]
+        }
+      ),
+      TopLevelSpecBlock (
+        SpecBlock {
+          specBlockTarget = SpecBlockTargetFunction (Identifier "deposit") (
+            Just (
+              SpecBTFAnnotations {
+                sbtpFunctionTypeParameters = [
+                  TypeParameter {
+                    typeParameterIsPhantom = False,
+                    typeIdentifier = Identifier "tw_coin_type",
+                    typeConstraints = []
+                  }
+                ],
+                sbtfFunctionParameters = [
+                  Parameter {
+                    parameterIdentifier = Identifier "s",
+                    parameterType = TypeImmutableRef (TypeConstructor (LocalNameAccessChain (Identifier "signer")) []),
+                    parameterUUID = Just 1
+                  },
+                  Parameter {
+                    parameterIdentifier = Identifier "amount",
+                    parameterType = TypeConstructor (LocalNameAccessChain (Identifier "u64")) [],
+                    parameterUUID = Just 2
+                  },
+                  Parameter {
+                    parameterIdentifier = Identifier "tw_coin_type",
+                    parameterType = IntermediateTypeWitnessType,
+                    parameterUUID = Just 7
+                  }
+                ]
+              }
+            )
+          ),
+          specBlockMembers = [
+            SpecBlockMemberLet (
+              SpecLet {
+                specLetIsPost = False,
+                specLetIdentifier = Identifier "addr",
+                specLetExpr = PositionalStructExprOrFunctionCallExpr (
+                  PositionalStructExprOrFunctionCall {
+                    pseofcNameAccessChain = LocalNameAccessChain (Identifier "address_of"),
+                    pseofcTypeArgs = [],
+                    pseofcFields = [NameAccessChainExpr (LocalNameAccessChain (Identifier "s"))]
+                  }
+                ),
+                specLetUUID = Just 3
+              }
+            ),
+            SpecBlockMemberLet (
+              SpecLet {
+                specLetIsPost = False,
+                specLetIdentifier = Identifier "pre",
+                specLetExpr = IntermediateExprExpr (
+                  IntermediateMSLOld (
+                    DotOrIndexChainExpr (
+                      DotAccess {
+                        dotAccessLeft = IntermediateExprExpr (
+                          IntermediateMSLGlobal (NameAccessChainExpr (LocalNameAccessChain (Identifier "addr"))) (
+                            TypeConstructor (LocalNameAccessChain (Identifier "Counter")) [
+                              TypeConstructor (LocalNameAccessChain (Identifier "tw_coin_type")) []
+                            ]
+                          ) (
+                            IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "Counter")) [
+                              IntermediateTypeWitnessIdent (Identifier "tw_coin_type")
+                            ]
+                          )
+                        ),
+                        dotAccessRight = Identifier "amount"
+                      }
+                    )
+                  ) (TypeConstructor (LocalNameAccessChain (Identifier "u64")) [])
+                ),
+                specLetUUID = Just 4
+              }
+            ),
+            SpecBlockMemberCondition (
+              SpecCondition {
+                specConditionKind = SpecConditionAbortsIf,
+                specConditionExpr = UnaryOpExpr (
+                  Negation (
+                    IntermediateExprExpr (
+                      IntermediateExists (NameAccessChainExpr (LocalNameAccessChain (Identifier "addr"))) (
+                        TypeConstructor (LocalNameAccessChain (Identifier "Counter")) [
+                          TypeConstructor (LocalNameAccessChain (Identifier "tw_coin_type")) []
+                        ]
+                      ) (
+                        IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "Counter")) [
+                          IntermediateTypeWitnessIdent (Identifier "tw_coin_type")
+                        ]
+                      )
+                    )
+                  )
+                )
+              }
+            ),
+            SpecBlockMemberCondition (
+              SpecCondition {
+                specConditionKind = SpecConditionEnsures,
+                specConditionExpr = BinaryOpExprExpr (
+                  Eq (
+                    DotOrIndexChainExpr (
+                      DotAccess {
+                        dotAccessLeft = IntermediateExprExpr (
+                          IntermediateMSLGlobal (NameAccessChainExpr (LocalNameAccessChain (Identifier "addr"))) (
+                            TypeConstructor (LocalNameAccessChain (Identifier "Counter")) [
+                              TypeConstructor (LocalNameAccessChain (Identifier "tw_coin_type")) []
+                            ]
+                          ) (
+                            IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "Counter")) [
+                              IntermediateTypeWitnessIdent (Identifier "tw_coin_type")
+                            ]
+                          )
+                        ),
+                        dotAccessRight = Identifier "amount"
+                      }
+                    )
+                  ) (
+                    BinaryOpExprExpr (
+                      Add (NameAccessChainExpr (LocalNameAccessChain (Identifier "pre"))) (
+                        NameAccessChainExpr (LocalNameAccessChain (Identifier "amount"))
+                      )
+                    )
+                  )
+                )
+              }
+            ),
+            SpecBlockMemberCondition (
+              SpecCondition {
+                specConditionKind = SpecConditionEnsures,
+                specConditionExpr = BinaryOpExprExpr (
+                  And (
+                    IntermediateExprExpr (
+                      IntermediateMSLOld (
+                        UnaryOpExpr (
+                          Negation (
+                            IntermediateExprExpr (
+                              IntermediateExists (NameAccessChainExpr (LocalNameAccessChain (Identifier "addr"))) (
+                                TypeConstructor (LocalNameAccessChain (Identifier "Box")) [
+                                  TypeConstructor (LocalNameAccessChain (Identifier "tw_coin_type")) []
+                                ]
+                              ) (
+                                IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "Box")) [
+                                  IntermediateTypeWitnessIdent (Identifier "tw_coin_type")
+                                ]
+                              )
+                            )
+                          )
+                        )
+                      ) (TypeConstructor (LocalNameAccessChain (Identifier "bool")) [])
+                    )
+                  ) (
+                    BinaryOpExprExpr (
+                      Eq (
+                        IntermediateExprExpr (
+                          IntermediateMSLGlobal (NameAccessChainExpr (LocalNameAccessChain (Identifier "addr"))) (
+                            TypeConstructor (LocalNameAccessChain (Identifier "Box")) [
+                              TypeConstructor (LocalNameAccessChain (Identifier "tw_coin_type")) []
+                            ]
+                          ) (
+                            IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "Box")) [
+                              IntermediateTypeWitnessIdent (Identifier "tw_coin_type")
+                            ]
+                          )
+                        )
+                      ) (
+                        NamedStructExprExpr (
+                          NamedStructExpr {
+                            nseNameAccessChain = LocalNameAccessChain (Identifier "Box"),
+                            nseTypeArgs = [TypeConstructor (LocalNameAccessChain (Identifier "tw_coin_type")) []],
+                            nseFields = [
+                              NamedStructExprField {
+                                nsefIdentifier = Identifier "value",
+                                nsefExpr = Just (NameAccessChainExpr (LocalNameAccessChain (Identifier "pre")))
+                              }
+                            ]
+                          }
+                        )
+                      )
+                    )
+                  )
+                )
+              }
+            ),
+            SpecBlockMemberCondition (
+              SpecCondition {
+                specConditionKind = SpecConditionModifies,
+                specConditionExpr = IntermediateExprExpr (
+                  IntermediateMSLGlobal (NameAccessChainExpr (LocalNameAccessChain (Identifier "addr"))) (
+                    TypeConstructor (LocalNameAccessChain (Identifier "Counter")) [
+                      TypeConstructor (LocalNameAccessChain (Identifier "tw_coin_type")) []
+                    ]
+                  ) (
+                    IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "Counter")) [
+                      IntermediateTypeWitnessIdent (Identifier "tw_coin_type")
+                    ]
+                  )
+                )
+              }
+            )
+          ],
+          specBlockUUID = Just 0
+        }
+      ),
+      TopLevelSpecBlock (
+        SpecBlock {
+          specBlockTarget = SpecBlockTargetFunction (Identifier "plain") (
+            Just (
+              SpecBTFAnnotations {
+                sbtpFunctionTypeParameters = [],
+                sbtfFunctionParameters = [
+                  Parameter {
+                    parameterIdentifier = Identifier "a",
+                    parameterType = TypeConstructor (LocalNameAccessChain (Identifier "address")) [],
+                    parameterUUID = Just 6
+                  }
+                ]
+              }
+            )
+          ),
+          specBlockMembers = [
+            SpecBlockMemberCondition (
+              SpecCondition {
+                specConditionKind = SpecConditionEnsures,
+                specConditionExpr = IntermediateExprExpr (
+                  IntermediateExists (NameAccessChainExpr (LocalNameAccessChain (Identifier "a"))) (
+                    TypeConstructor (LocalNameAccessChain (Identifier "Box")) [
+                      TypeConstructor (LocalNameAccessChain (Identifier "u64")) []
+                    ]
+                  ) (
+                    IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "Box")) [
+                      IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "u64")) []
+                    ]
+                  )
+                )
+              }
+            ),
+            SpecBlockMemberCondition (
+              SpecCondition {
+                specConditionKind = SpecConditionEnsures,
+                specConditionExpr = BinaryOpExprExpr (
+                  And (
+                    IntermediateExprExpr (
+                      IntermediateMSLOld (
+                        IntermediateExprExpr (
+                          IntermediateExists (NameAccessChainExpr (LocalNameAccessChain (Identifier "a"))) (
+                            TypeConstructor (LocalNameAccessChain (Identifier "Box")) [
+                              TypeConstructor (LocalNameAccessChain (Identifier "u64")) []
+                            ]
+                          ) (
+                            IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "Box")) [
+                              IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "u64")) []
+                            ]
+                          )
+                        )
+                      ) (TypeConstructor (LocalNameAccessChain (Identifier "bool")) [])
+                    )
+                  ) (
+                    UnaryOpExpr (
+                      Negation (
+                        IntermediateExprExpr (
+                          IntermediateExists (NameAccessChainExpr (LocalNameAccessChain (Identifier "a"))) (
+                            TypeConstructor (LocalNameAccessChain (Identifier "Box")) [
+                              TypeConstructor (LocalNameAccessChain (Identifier "u64")) []
+                            ]
+                          ) (
+                            IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "Box")) [
+                              IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "u64")) []
+                            ]
+                          )
+                        )
+                      )
+                    )
+                  )
+                )
+              }
+            )
+          ],
+          specBlockUUID = Just 5
+        }
+      )
+    ]
+  }
+)

@@ -774,7 +774,7 @@ data IntermediateExpr
     --
     -- Includes the type of `T` both as type for downcasting and (runtime) type witness
     IntermediateBorrowGlobal Expr Type IntermediateTypeWitnessExpr
-  | -- | Represents a `exists<T>(address)`
+  | -- | Represents a `exists<T>(address)`, also available in MSL
     --
     -- Includes the type of `T` both as type for downcasting and (runtime) type witness
     IntermediateExists Expr Type IntermediateTypeWitnessExpr
@@ -804,6 +804,14 @@ data IntermediateExpr
     IntermediateAsData Expr
   | -- | Represents an anonymous function with no parameters. Used to handle assert! calls
     IntermediateAnonymousFunction Expr
+  | -- | Represents a `global<T>(address) in MSL. Handled similarly to the IntermediateMoveFrom
+    --
+    -- Includes the type of `T` both as type for downcasting and (runtime) type witness
+    IntermediateMSLGlobal Expr Type IntermediateTypeWitnessExpr
+  | -- | Represents `old(e)` in MSL
+    --
+    -- Includes the type `T` for downcasting, but there is no need for the type witness
+    IntermediateMSLOld Expr Type
   deriving (Eq, Show, Read, Data, Typeable, Ord)
 
 -- |

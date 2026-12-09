@@ -13,7 +13,11 @@ import Move.Translations.Utils
     booleanType,
     extractVariablesFromBindings,
     inferExprType,
+    mslExistsBuiltinUUID,
+    mslGlobalBuiltinUUID,
     mslOldBuiltinUUID,
+    mslPublishBuiltinUUID,
+    mslRemoveBuiltinUUID,
     numericType,
     stdLibAddress,
     unitType,
@@ -440,14 +444,16 @@ moveStdLibModules =
 -- As in `moveStdLibScope`, the built-ins with a type parameter have a final parameter for the type witness, which the
 -- call sites get only from the MSL type witness pass (`translateTParamsInSpecs`). Addresses are passed by value.
 -- `old` is called without type arguments, so it never gets a witness argument, and `inferExprType`
--- gives `old(e)` the type of `e` (it is recognised by its UUID, `mslOldBuiltinUUID`)
+-- gives `old(e)` the type of `e` (it is recognised by its UUID, `mslOldBuiltinUUID`).
+-- Each built-in has a fixed negative UUID (`mslGlobalBuiltinUUID` ... `mslOldBuiltinUUID` in `Utils`), through which
+-- `rewriteMSLBuiltinsAsIR` recognises the calls without capturing other functions with the same name
 mslStdLibScope :: Scope
 mslStdLibScope =
   Map.fromList
-    [ (LocalNameAccessChain $ Identifier "global", VariableAnnotations (Just $ -10) (TypeArrow [Identifier "T"] [addressType, IntermediateTypeWitnessType, tType])),
-      (LocalNameAccessChain $ Identifier "exists", VariableAnnotations (Just $ -11) (TypeArrow [Identifier "T"] [addressType, IntermediateTypeWitnessType, booleanType])),
-      (LocalNameAccessChain $ Identifier "publish", VariableAnnotations (Just $ -12) (TypeArrow [Identifier "T"] [addressType, tType, IntermediateTypeWitnessType, booleanType])),
-      (LocalNameAccessChain $ Identifier "remove", VariableAnnotations (Just $ -13) (TypeArrow [Identifier "T"] [addressType, IntermediateTypeWitnessType, booleanType])),
+    [ (LocalNameAccessChain $ Identifier "global", VariableAnnotations (Just mslGlobalBuiltinUUID) (TypeArrow [Identifier "T"] [addressType, IntermediateTypeWitnessType, tType])),
+      (LocalNameAccessChain $ Identifier "exists", VariableAnnotations (Just mslExistsBuiltinUUID) (TypeArrow [Identifier "T"] [addressType, IntermediateTypeWitnessType, booleanType])),
+      (LocalNameAccessChain $ Identifier "publish", VariableAnnotations (Just mslPublishBuiltinUUID) (TypeArrow [Identifier "T"] [addressType, tType, IntermediateTypeWitnessType, booleanType])),
+      (LocalNameAccessChain $ Identifier "remove", VariableAnnotations (Just mslRemoveBuiltinUUID) (TypeArrow [Identifier "T"] [addressType, IntermediateTypeWitnessType, booleanType])),
       (LocalNameAccessChain $ Identifier "old", VariableAnnotations (Just mslOldBuiltinUUID) (TypeArrow [Identifier "T"] [tType, IntermediateTypeWitnessType, tType]))
     ]
   where

@@ -3,6 +3,10 @@ module Move.Translations.Utils
     booleanType,
     numericType,
     addressType,
+    mslGlobalBuiltinUUID,
+    mslExistsBuiltinUUID,
+    mslPublishBuiltinUUID,
+    mslRemoveBuiltinUUID,
     mslOldBuiltinUUID,
     VariableAnnotations (..),
     Scope,
@@ -77,8 +81,32 @@ utilsLibAddress :: Address
 utilsLibAddress = NamedAddress $ Identifier "utils"
 
 -- |
+-- The UUID of the MSL built-in `global` in the MSL library scope (`mslStdLibScope` in `TraversalUtils`),
+-- used by `rewriteMSLBuiltinsAsIR` to recognise it
+mslGlobalBuiltinUUID :: AnnotatedUUID
+mslGlobalBuiltinUUID = -10
+
+-- |
+-- The UUID of the MSL built-in `exists` in the MSL library scope (`mslStdLibScope` in `TraversalUtils`),
+-- used by `rewriteMSLBuiltinsAsIR` to recognise it
+mslExistsBuiltinUUID :: AnnotatedUUID
+mslExistsBuiltinUUID = -11
+
+-- |
+-- The UUID of the MSL built-in `publish` in the MSL library scope (`mslStdLibScope` in `TraversalUtils`),
+-- used by `rewriteMSLBuiltinsAsIR` to recognise it
+mslPublishBuiltinUUID :: AnnotatedUUID
+mslPublishBuiltinUUID = -12
+
+-- |
+-- The UUID of the MSL built-in `remove` in the MSL library scope (`mslStdLibScope` in `TraversalUtils`),
+-- used by `rewriteMSLBuiltinsAsIR` to recognise it
+mslRemoveBuiltinUUID :: AnnotatedUUID
+mslRemoveBuiltinUUID = -13
+
+-- |
 -- The UUID of the MSL built-in `old` in the MSL library scope (`mslStdLibScope` in `TraversalUtils`),
--- used by `inferExprType` to recognise it
+-- used by `inferExprType` and `rewriteMSLBuiltinsAsIR` to recognise it
 mslOldBuiltinUUID :: AnnotatedUUID
 mslOldBuiltinUUID = -14
 
@@ -440,6 +468,9 @@ inferExprType (IntermediateExprExpr (IntermediateTypeWitnessExprExpr _)) _ = Int
 inferExprType (IntermediateExprExpr expr@(IntermediateScopeBinding _)) _ = error $ "An IntermediateScopeBinding should never be present in the AST: " ++ show expr
 inferExprType (IntermediateExprExpr (IntermediateReferenceExtension _ _ t)) _ = t
 inferExprType (IntermediateExprExpr (IntermediateAsData _)) _ = IntermediateTypeData
+-- MSL nodes produced by `rewriteMSLBuiltinsAsIR`: `global<T>(a)` has type `T`, `old(e)` the type of `e` (both stored in the node)
+inferExprType (IntermediateExprExpr (IntermediateMSLGlobal _ t _)) _ = t
+inferExprType (IntermediateExprExpr (IntermediateMSLOld _ t)) _ = t
 
 -- |
 -- Given a type that might be parametric, along with the type parameters of the record (or function) and their respective type arguments,
