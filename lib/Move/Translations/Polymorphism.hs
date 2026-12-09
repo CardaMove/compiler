@@ -1,4 +1,4 @@
-module Move.Translations.Polymorphism (translatePolymorphismInRoot) where
+module Move.Translations.Polymorphism (translatePolymorphismInRoot, castExpr, insertCasting, rewriteTypeAsData) where
 
 import Control.Monad.State (MonadState (get, put), State)
 import Data.Foldable (toList)
@@ -12,6 +12,8 @@ import Move.Translations.Utils (VariableAnnotations (..), getNacFromScopes, infe
 -- |
 -- Given an AST with parametric polymorphism, rewrites it by removing generics and replacing them via
 -- an intermediate supertype `IntermediateTypeData`, adding downcasts or upcasts when needed
+--
+-- `castExpr`, `insertCasting` and `rewriteTypeAsData` are exported for the MSL counterpart, `translatePolymorphismInSpecs`
 translatePolymorphismInRoot :: [Root] -> State AnnotatedUUID [Root]
 translatePolymorphismInRoot roots = do
   -- First, introduce the required downcasts or upcasts when needed
