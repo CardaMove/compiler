@@ -28,6 +28,7 @@ module Move.Translations.Utils
     gsUtilsIdent,
     stdLibAddress,
     aptosFrameworkLibAddress,
+    parenthesise,
   )
 where
 
@@ -56,6 +57,14 @@ booleanType = TypeConstructor (LocalNameAccessChain $ Identifier "bool") []
 -- For simplicity, it represents the "bigger" of the numeric types in Move, `u256`
 numericType :: Type
 numericType = TypeConstructor (LocalNameAccessChain $ Identifier "u256") []
+
+-- |
+-- Wraps an expression in parentheses (`CommaExpr [e]`, as the parser represents `(e)`) unless it is already
+-- parenthesised. The Aiken generator adds no parentheses of its own, so the passes that build an expression around
+-- another one use it to keep the printed code faithful to the tree (MSL mode: `addPremise`, `rewriteImplications`)
+parenthesise :: Expr -> Expr
+parenthesise expr@(CommaExpr [_]) = expr
+parenthesise expr = CommaExpr [expr]
 
 -- | Address type
 addressType :: Type

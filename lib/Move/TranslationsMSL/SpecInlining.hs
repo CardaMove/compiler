@@ -13,6 +13,7 @@ import qualified Data.Map as Map
 import Data.Maybe (fromMaybe, mapMaybe)
 import qualified Data.Set as Set
 import Move.AST
+import Move.Translations.Utils (parenthesise)
 import Move.TranslationsMSL.PreProcessingMSL (stripUseMembers)
 
 -- | The address and identifier of a module
@@ -191,13 +192,16 @@ expandSchemaExpr roots contexts context stack expr = case expr of
 
 -- |
 -- Copies the premise of a conditional include `p ==> S` into a member of S:
--- `ensures e` becomes `ensures p ==> e` and `aborts_if c` becomes `aborts_if p && c`,
--- while `modifies` (always active in MSL), lets and schema variables are unchanged
+-- `ensures e` becomes `ensures (p) ==> e` and `aborts_if c` becomes `aborts_if (p) && (c)`,
+-- while `modifies` (always active in MSL), lets and schema variables are unchanged.
+-- The premise, and the condition under `&&`, are wrapped in parentheses (`parenthesise`) unless they already are,
+-- so that e.g. `a || b` prints correctly (the Aiken generator adds no parentheses of its own); `e` needs none,
+-- being under `==>`, the lowest operator
 addPremise :: Expr -> SpecBlockMember -> SpecBlockMember
 addPremise premise (SpecBlockMemberCondition condition@SpecCondition {specConditionKind, specConditionExpr}) =
   case specConditionKind of
-    SpecConditionEnsures -> SpecBlockMemberCondition condition {specConditionExpr = BinaryOpExprExpr $ Implies premise specConditionExpr}
-    SpecConditionAbortsIf -> SpecBlockMemberCondition condition {specConditionExpr = BinaryOpExprExpr $ And premise specConditionExpr}
+    SpecConditionEnsures -> SpecBlockMemberCondition condition {specConditionExpr = BinaryOpExprExpr $ Implies (parenthesise premise) specConditionExpr}
+    SpecConditionAbortsIf -> SpecBlockMemberCondition condition {specConditionExpr = BinaryOpExprExpr $ And (parenthesise premise) (parenthesise specConditionExpr)}
     SpecConditionModifies -> SpecBlockMemberCondition condition
 addPremise _ member = member
 
@@ -317,10 +321,12 @@ substituteInMember subst member
 
 -- |
 -- Substitutes, simultaneously, the given variables in an expression, top-down, so that the substituted
--- expressions are not visited again. A struct field shorthand naming a substituted variable is expanded
+-- expressions are not visited again. A struct field shorthand naming a substituted variable is expanded.
+-- A replacement pasted in place of a variable is parenthesised if it is an operator expression (see
+-- `parenthesiseCompound`), so that it keeps its meaning under the operators around the variable once printed
 substituteExpr :: Map.Map Identifier Expr -> Expr -> Expr
 substituteExpr subst expr = case expr of
-  NameAccessChainExpr (LocalNameAccessChain ident) | Just replacement <- Map.lookup ident subst -> replacement
+  NameAccessChainExpr (LocalNameAccessChain ident) | Just replacement <- Map.lookup ident subst -> parenthesiseCompound replacement
   NamedStructExprExpr nse@NamedStructExpr {nseFields} -> NamedStructExprExpr nse {nseFields = map substituteField nseFields}
   _ -> descend (substituteExpr subst) expr
   where
@@ -329,6 +335,17 @@ substituteExpr subst expr = case expr of
     substituteField field@NamedStructExprField {nsefIdentifier, nsefExpr = Nothing} =
       field {nsefExpr = Map.lookup nsefIdentifier subst}
     substituteField field@NamedStructExprField {nsefExpr = Just e} = field {nsefExpr = Just $ substituteExpr subst e}
+
+-- |
+-- Wraps an expression in parentheses (`parenthesise`) if it is a binary operation, a negation or an `if`, whose
+-- printed form could bind differently under a surrounding operator. Names, literals, calls, field accesses, struct
+-- literals and already parenthesised expressions bind tightly and are left unchanged, to avoid useless parentheses
+parenthesiseCompound :: Expr -> Expr
+parenthesiseCompound e = case e of
+  BinaryOpExprExpr _ -> parenthesise e
+  UnaryOpExpr (Negation _) -> parenthesise e
+  IfThenElseTerm _ -> parenthesise e
+  _ -> e
 
 -- |
 -- Checks that the members of a schema contain only expressions of the pure fragment, since the substitution

@@ -73,6 +73,13 @@ testInlineSpecSchemas = describe "Tests the function `inlineSpecSchemas`" $ do
   it "Copies the premises of conditional includes into ensures and aborts_if, leaving modifies and lets unchanged" $ do
     [4] `shouldInlineTo` [5]
 
+  it "Parenthesises the premises, the aborts_if conditions under them and the operator arguments, unless already parenthesised" $ do
+    -- Compared with the parentheses, which `removeParentheses` would hide: `include a || b ==> S` with an
+    -- `aborts_if c` in S gives `aborts_if (a || b) && (c)`, and `include T { y: a || b, .. }` pastes `(a || b)`
+    inputRoots <- parseFixtures [12]
+    expectedRoots <- parseFixtures [13]
+    inlineSpecSchemas inputRoots `shouldBe` expectedRoots
+
   it "Inlines nested includes across modules, qualifying each name in the context of its own module" $ do
     [6, 8, 10] `shouldInlineTo` [7, 9, 11]
 

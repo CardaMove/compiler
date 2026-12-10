@@ -12,6 +12,7 @@ import Move.Translations.Scopes (addLocalScopeInRoot, markVariablesForLocalScope
 import Move.Translations.SpecBlocks (stripSpecBlocksInRoot)
 import Move.Translations.TypeWitness (translateTParamsInRoot)
 import Move.Translations.Utils (annotateBindingsWithUUID, tryIO)
+import Move.TranslationsMSL.Implications (rewriteImplications)
 import Move.TranslationsMSL.MSLUtils (rewriteMSLBuiltinsAsIR)
 import Move.TranslationsMSL.PolymorphismMSL (translatePolymorphismInSpecs)
 import Move.TranslationsMSL.PreProcessingMSL (annotateSpecBlocks, stripMoveFunctions)
@@ -44,7 +45,8 @@ moveTranspiler files addrAssoc = do
 -- |
 -- Given the whole parsed ASTs, translates them for the MSL on-chain mode (the default `--onchain-mode` is `move`).
 -- Not implemented yet: it runs the passes written so far (`annotateSpecBlocks`, `stripMoveFunctions`,
--- `inlineSpecSchemas`, `annotateBindingsWithUUID`, `translateTParamsInSpecs`, `rewriteMSLBuiltinsAsIR`, `translatePolymorphismInSpecs`), then always fails, since the MSL validator generation
+-- `inlineSpecSchemas`, `annotateBindingsWithUUID`, `translateTParamsInSpecs`, `rewriteMSLBuiltinsAsIR`,
+-- `translatePolymorphismInSpecs`, `rewriteImplications`), then always fails, since the MSL validator generation
 -- does not exist yet (steps 6 and 7 of doc/msl.md); its signature is a placeholder until then
 mslTranspiler :: [(FilePath, Root)] -> AddrAssociations -> IO [(FilePath, Root)]
 mslTranspiler files _addrAssoc = do
@@ -57,13 +59,15 @@ mslTranspiler files _addrAssoc = do
 
   (step4UUIDs, uuidAfterAnnotations) <- tryIO "annotateBindingsWithUUID" $ forceRootsWithState $ runState (mapM annotateBindingsWithUUID step3Inlined) 0
 
-  -- NOTE: `rewriteMSLBuiltinsAsIR` and `translatePolymorphismInSpecs` create no UUID, so they do not take part in the
+  -- NOTE: `rewriteMSLBuiltinsAsIR`, `translatePolymorphismInSpecs` and `rewriteImplications` create no UUID, so they do not take part in the
   -- threading; the counter after `translateTParamsInSpecs` is to be resumed by the next pass that creates UUIDs
   step5TypeWitness <- tryIO "translateTParamsInSpecs" $ forceRoots $ evalState (translateTParamsInSpecs step4UUIDs) uuidAfterAnnotations
 
   step6Builtins <- tryIO "rewriteMSLBuiltinsAsIR" $ forceRoots $ rewriteMSLBuiltinsAsIR step5TypeWitness
 
-  _step7Polymorphism <- tryIO "translatePolymorphismInSpecs" $ forceRoots $ translatePolymorphismInSpecs step6Builtins
+  step7Polymorphism <- tryIO "translatePolymorphismInSpecs" $ forceRoots $ translatePolymorphismInSpecs step6Builtins
+
+  _step8Implications <- tryIO "rewriteImplications" $ forceRoots $ rewriteImplications step7Polymorphism
 
   ioError $ userError "The MSL on-chain mode is not implemented yet: use `--onchain-mode move`"
   where
