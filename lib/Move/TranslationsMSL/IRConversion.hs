@@ -46,8 +46,11 @@ stateCallIdentifiers = (Identifier "global_IR", Identifier "exists_IR")
 -- |
 -- Converts a function spec block into an `IRSpecification`:
 --
--- * the identifier is the target function's name, the parameters those of its `SpecBTFAnnotations` (witnesses
---   included, UUIDs dropped), and the states the reserved `s_i`, `s_f` of type `IntermediateTypeState`;
+-- * the identifier is the target function's name, the type parameters the identifiers of the type parameters of its
+--   `SpecBTFAnnotations` (copied from the function definition by `annotateSpecBlocks`, already renamed `tw_<snake>`
+--   by `translateTParamsInSpecs`, in the definition's order; phantom flags and abilities dropped), the parameters
+--   those of its `SpecBTFAnnotations` (witnesses included, UUIDs dropped), and the states the reserved `s_i`, `s_f`
+--   of type `IntermediateTypeState`;
 -- * the lets keep their order: `let x = e` is compiled with `(s_i, s_i)`, `let post x = e` with `(s_i, s_f)`;
 -- * the conditions keep their order: `ensures e` becomes `⟦e⟧(s_i, s_f)`, `aborts_if e` becomes `!⟦e⟧(s_i, s_i)`,
 --   and `modifies` is dropped (it does not occur in the IR).
@@ -62,7 +65,7 @@ convertSpecBlock SpecBlock {specBlockTarget, specBlockMembers} = case specBlockT
     error $ "Spec schema found by `convertSpecsToIR` (run `inlineSpecSchemas` first): " ++ show schemaIdent
   SpecBlockTargetFunction targetIdent Nothing ->
     error $ "Spec block target function not annotated (run `annotateSpecBlocks` first): " ++ show targetIdent
-  SpecBlockTargetFunction targetIdent (Just SpecBTFAnnotations {sbtfFunctionParameters})
+  SpecBlockTargetFunction targetIdent (Just SpecBTFAnnotations {sbtpFunctionTypeParameters, sbtfFunctionParameters})
     | Just member <- find isUnsupported specBlockMembers ->
         error $ "Unsupported member of the spec block of " ++ show targetIdent ++ " found by `convertSpecsToIR`: " ++ show member
     | Just reserved <- find (`elem` reservedIdentifiers) boundIdentifiers ->
@@ -72,6 +75,7 @@ convertSpecBlock SpecBlock {specBlockTarget, specBlockMembers} = case specBlockT
     | otherwise ->
         IRSpecification
           { specIRIdentifier = targetIdent,
+            specIRTypeParams = map typeIdentifier sbtpFunctionTypeParameters,
             specIRParameters = [IRSpecificationParameter (parameterIdentifier, parameterType) | Parameter {parameterIdentifier, parameterType} <- sbtfFunctionParameters],
             specIRStateIdentifiers = (stateParameter initialStateIdentifier, stateParameter finalStateIdentifier),
             specIRLets = map convertLet specLets,

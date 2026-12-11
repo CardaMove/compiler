@@ -3,6 +3,7 @@
     irRootSpecifications = [
       IRSpecification {
         specIRIdentifier = Identifier "deposit",
+        specIRTypeParams = [Identifier "tw_coin_type"],
         specIRParameters = [
           IRSpecificationParameter (
             Identifier "s",

@@ -67,6 +67,22 @@ testConvertSpecsToIR = describe "Tests the function `convertSpecsToIR`" $ do
     map (map specIRIdentifier . irRootSpecifications) irRoots `shouldBe` [[Identifier "first"], [Identifier "second"]]
     map specIRLetIdentifier (concatMap specIRLets $ concatMap irRootSpecifications irRoots) `shouldBe` map Identifier ["x", "y", "z"]
 
+  it "Takes the type parameters from the target function, renamed, in order, without phantom flags and abilities" $ do
+    let moduleStr = "module NamedAddr::M { struct R<phantom T> has key { v: u64 } }"
+        scriptStr = "script { use NamedAddr::M; fun f<T: key + store, phantom CoinType>(a: address) { abort 0 } spec f { ensures exists<M::R<CoinType>>(a); } }"
+        specs = concatMap irRootSpecifications $ convertSpecsToIR $ runUpToImplications $ map (parse . scan) [moduleStr, scriptStr]
+        typeParams = map Identifier ["tw_t", "tw_coin_type"]
+    map specIRTypeParams specs `shouldBe` [typeParams]
+    -- Each type parameter has its witness parameter, appended after the function parameters in the same order
+    map specIRParameters specs
+      `shouldBe` [ IRSpecificationParameter (Identifier "a", TypeConstructor (LocalNameAccessChain (Identifier "address")) [])
+                     : [IRSpecificationParameter (tp, IntermediateTypeWitnessType) | tp <- typeParams]
+                 ]
+
+  it "Gives no type parameters to the spec of a non-generic function" $ do
+    let specs = concatMap irRootSpecifications $ convertSpecsToIR $ runUpToImplications [parse $ scan "script { fun f(a: u64) { abort 0 } spec f { ensures a == a; } }"]
+    map specIRTypeParams specs `shouldBe` [[]]
+
   it "Throws an error on a parameter named as a reserved state" $ do
     runOnSources ["script { fun f(s_i: u64) { abort 0 } spec f { ensures s_i == s_i; } }"]
       `shouldThrow` errorCall "The spec block of Identifier \"f\" binds a reserved name: Identifier \"s_i\""
@@ -151,6 +167,7 @@ testConvertSpecsToIR = describe "Tests the function `convertSpecsToIR`" $ do
 
     length irRoots `shouldBe` 4
     map specIRIdentifier specs `shouldMatchList` map Identifier ["init_round", "join_round", "timeout_round", "win_round"]
+    map specIRTypeParams specs `shouldBe` replicate 4 [Identifier "tw_coin_type"]
     map specIRStateIdentifiers specs `shouldBe` replicate 4 (stateParameter "s_i", stateParameter "s_f")
     length (concatMap specIRConditions specs) `shouldBe` length keptConditions
     filter isMslNode (universeBi specs) `shouldBe` []

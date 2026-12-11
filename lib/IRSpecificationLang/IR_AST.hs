@@ -32,13 +32,17 @@ newtype IRRoot
 -- |
 -- Represents a specification defined in the IR specification language
 --
--- It includes the name of the specification, along with all the parameters (including type witnesses)
+-- It includes the name of the specification, along with its type parameters, all the parameters (including type witnesses)
 -- and the pair of states (s_i, s_f)
 --
 -- It distinguishes between variable declarations and all conditions
 data IRSpecification
   = IRSpecification
   { specIRIdentifier :: Identifier,
+    -- | The type parameters of the target function, as renamed by the type witness pass (`tw_<snake>`), in order;
+    -- each has its witness among the parameters. No type of the specification refers to them any more (they became
+    -- `Data` in the polymorphism pass)
+    specIRTypeParams :: [Identifier],
     specIRParameters :: [IRSpecificationParameter],
     specIRStateIdentifiers :: (IRSpecificationParameter, IRSpecificationParameter),
     -- | In the order of the spec block
