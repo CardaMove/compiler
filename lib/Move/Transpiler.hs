@@ -12,6 +12,7 @@ import Move.Translations.Scopes (addLocalScopeInRoot, markVariablesForLocalScope
 import Move.Translations.SpecBlocks (stripSpecBlocksInRoot)
 import Move.Translations.TypeWitness (translateTParamsInRoot)
 import Move.Translations.Utils (annotateBindingsWithUUID, tryIO)
+import Move.TranslationsMSL.IRConversion (convertSpecsToIR)
 import Move.TranslationsMSL.Implications (rewriteImplications)
 import Move.TranslationsMSL.MSLUtils (rewriteMSLBuiltinsAsIR)
 import Move.TranslationsMSL.PolymorphismMSL (translatePolymorphismInSpecs)
@@ -46,7 +47,7 @@ moveTranspiler files addrAssoc = do
 -- Given the whole parsed ASTs, translates them for the MSL on-chain mode (the default `--onchain-mode` is `move`).
 -- Not implemented yet: it runs the passes written so far (`annotateSpecBlocks`, `stripMoveFunctions`,
 -- `inlineSpecSchemas`, `annotateBindingsWithUUID`, `translateTParamsInSpecs`, `rewriteMSLBuiltinsAsIR`,
--- `translatePolymorphismInSpecs`, `rewriteImplications`), then always fails, since the MSL validator generation
+-- `translatePolymorphismInSpecs`, `rewriteImplications`, `convertSpecsToIR`), then always fails, since the MSL validator generation
 -- does not exist yet (steps 6 and 7 of doc/msl.md); its signature is a placeholder until then
 mslTranspiler :: [(FilePath, Root)] -> AddrAssociations -> IO [(FilePath, Root)]
 mslTranspiler files _addrAssoc = do
@@ -59,7 +60,7 @@ mslTranspiler files _addrAssoc = do
 
   (step4UUIDs, uuidAfterAnnotations) <- tryIO "annotateBindingsWithUUID" $ forceRootsWithState $ runState (mapM annotateBindingsWithUUID step3Inlined) 0
 
-  -- NOTE: `rewriteMSLBuiltinsAsIR`, `translatePolymorphismInSpecs` and `rewriteImplications` create no UUID, so they do not take part in the
+  -- NOTE: `rewriteMSLBuiltinsAsIR`, `translatePolymorphismInSpecs`, `rewriteImplications` and `convertSpecsToIR` create no UUID, so they do not take part in the
   -- threading; the counter after `translateTParamsInSpecs` is to be resumed by the next pass that creates UUIDs
   step5TypeWitness <- tryIO "translateTParamsInSpecs" $ forceRoots $ evalState (translateTParamsInSpecs step4UUIDs) uuidAfterAnnotations
 
@@ -67,13 +68,20 @@ mslTranspiler files _addrAssoc = do
 
   step7Polymorphism <- tryIO "translatePolymorphismInSpecs" $ forceRoots $ translatePolymorphismInSpecs step6Builtins
 
-  _step8Implications <- tryIO "rewriteImplications" $ forceRoots $ rewriteImplications step7Polymorphism
+  step8Implications <- tryIO "rewriteImplications" $ forceRoots $ rewriteImplications step7Polymorphism
+
+  -- The scripts only, each converted into an `IRRoot` of the IR specification language
+  _step9IR <- tryIO "convertSpecsToIR" $ evaluate $ forceShow $ convertSpecsToIR step8Implications
 
   ioError $ userError "The MSL on-chain mode is not implemented yet: use `--onchain-mode move`"
   where
     -- Fully evaluates the given roots (by printing them) and returns them
     forceRoots :: [Root] -> IO [Root]
     forceRoots roots = evaluate (length (show roots)) >> return roots
+
+    -- Returns the given value once its printed form is fully evaluated
+    forceShow :: (Show a) => a -> a
+    forceShow x = length (show x) `seq` x
 
     -- Same as `forceRoots`, for roots paired with the UUID counter of the pass
     forceRootsWithState :: ([Root], Int) -> IO ([Root], Int)

@@ -6,7 +6,7 @@ import Move.Translations.Utils (parenthesise)
 
 -- |
 -- MSL implication lowering pass (doc/msl.md, step 6), to be run after `translatePolymorphismInSpecs` and before
--- predicate grouping. Inside every spec block of modules and scripts, each `p ==> q` (`BinaryOpExprExpr (Implies p q)`,
+-- the conversion to IR specification language (`convertSpecsToIR`). Inside every spec block of modules and scripts, each `p ==> q` (`BinaryOpExprExpr (Implies p q)`,
 -- written by the user or created by `inlineSpecSchemas` for `include p ==> S`) becomes `!(p) || q`, so that the
 -- following passes and the Aiken generator never see `Implies`.
 --

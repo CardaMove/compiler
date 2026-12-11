@@ -175,6 +175,7 @@ generateDataType (TypeTuple []) = pack "Void"
 generateDataType (TypeTuple ts) = pack "[" <> intercalate (pack ", ") (map generateType ts) <> pack "]"
 generateDataType IntermediateTypeWitnessType = pack "TWitness"
 generateDataType IntermediateTypeScopes = pack "CPS"
+generateDataType IntermediateTypeState = error "Unexpected IntermediateTypeState: the IR specification states belong to the MSL on-chain mode only"
 -- Types that can not be inferred are mapped to an undefined type name, which makes type-checking fail on purpose
 generateDataType TypeUnknown = pack "UNKNOWN_TYPE"
 generateDataType t@(TypeArrow _ _) = error $ "Unexpected TypeArrow: " ++ show t

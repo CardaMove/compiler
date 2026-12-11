@@ -201,6 +201,8 @@ generateType (TypeTuple ts) =
 generateType IntermediateTypeWitnessType = pack "TWitness"
 -- Scopes are mapped to a custom Aiken type
 generateType IntermediateTypeScopes = pack "CPS"
+-- The states of the IR specifications (MSL mode) are mapped to a custom Aiken type
+generateType IntermediateTypeState = pack "State"
 -- It is possible that some types can not be inferred, so use a custom UNKNOWN_TYPE
 -- Note that this prevents compiling the Aiken code
 generateType TypeUnknown = pack "UNKNOWN_TYPE"

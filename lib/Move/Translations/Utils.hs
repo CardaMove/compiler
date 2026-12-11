@@ -29,6 +29,7 @@ module Move.Translations.Utils
     stdLibAddress,
     aptosFrameworkLibAddress,
     parenthesise,
+    parenthesiseCompound,
   )
 where
 
@@ -65,6 +66,18 @@ numericType = TypeConstructor (LocalNameAccessChain $ Identifier "u256") []
 parenthesise :: Expr -> Expr
 parenthesise expr@(CommaExpr [_]) = expr
 parenthesise expr = CommaExpr [expr]
+
+-- |
+-- Wraps an expression in parentheses (`parenthesise`) if it is a binary operation, a negation or an `if`, whose
+-- printed form could bind differently under a surrounding operator. Names, literals, calls, field accesses, struct
+-- literals, casts and already parenthesised expressions bind tightly and are left unchanged, to avoid useless
+-- parentheses (MSL mode: substituted schema arguments in `inlineSpecSchemas`, `old` and `aborts_if` in `convertSpecsToIR`)
+parenthesiseCompound :: Expr -> Expr
+parenthesiseCompound e = case e of
+  BinaryOpExprExpr _ -> parenthesise e
+  UnaryOpExpr (Negation _) -> parenthesise e
+  IfThenElseTerm _ -> parenthesise e
+  _ -> e
 
 -- | Address type
 addressType :: Type
@@ -511,6 +524,7 @@ resolveParametricType IntermediateTypeScopes _ = IntermediateTypeScopes
 resolveParametricType t@(TypeArrow _ _) _ = error $ "Unexpected (possibly parametric) type: " ++ show t
 resolveParametricType t@(IntermediateTypeNamedStructDeclaration _ _) _ = error $ "Unexpected (possibly parametric) type: " ++ show t
 resolveParametricType IntermediateTypeWitnessType _ = IntermediateTypeWitnessType
+resolveParametricType IntermediateTypeState _ = IntermediateTypeState
 resolveParametricType IntermediateTypeData _ = IntermediateTypeData
 resolveParametricType t@(IntermediateTypeSpecSchema _ _) _ = error $ "Unexpected (possibly parametric) type: " ++ show t
 
@@ -540,6 +554,7 @@ isTypeParametric (TypeArrow _ _) _ = False
 -- A struct declaration type should never be encountered
 isTypeParametric t@(IntermediateTypeNamedStructDeclaration _ _) _ = error $ "Unexpected type: " ++ show t
 isTypeParametric IntermediateTypeWitnessType _ = False
+isTypeParametric IntermediateTypeState _ = False
 isTypeParametric IntermediateTypeData _ = False
 isTypeParametric t@(IntermediateTypeSpecSchema _ _) _ = error $ "Unexpected type: " ++ show t
 

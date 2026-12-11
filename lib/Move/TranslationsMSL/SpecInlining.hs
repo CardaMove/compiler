@@ -13,7 +13,7 @@ import qualified Data.Map as Map
 import Data.Maybe (fromMaybe, mapMaybe)
 import qualified Data.Set as Set
 import Move.AST
-import Move.Translations.Utils (parenthesise)
+import Move.Translations.Utils (parenthesise, parenthesiseCompound)
 import Move.TranslationsMSL.PreProcessingMSL (stripUseMembers)
 
 -- | The address and identifier of a module
@@ -335,17 +335,6 @@ substituteExpr subst expr = case expr of
     substituteField field@NamedStructExprField {nsefIdentifier, nsefExpr = Nothing} =
       field {nsefExpr = Map.lookup nsefIdentifier subst}
     substituteField field@NamedStructExprField {nsefExpr = Just e} = field {nsefExpr = Just $ substituteExpr subst e}
-
--- |
--- Wraps an expression in parentheses (`parenthesise`) if it is a binary operation, a negation or an `if`, whose
--- printed form could bind differently under a surrounding operator. Names, literals, calls, field accesses, struct
--- literals and already parenthesised expressions bind tightly and are left unchanged, to avoid useless parentheses
-parenthesiseCompound :: Expr -> Expr
-parenthesiseCompound e = case e of
-  BinaryOpExprExpr _ -> parenthesise e
-  UnaryOpExpr (Negation _) -> parenthesise e
-  IfThenElseTerm _ -> parenthesise e
-  _ -> e
 
 -- |
 -- Checks that the members of a schema contain only expressions of the pure fragment, since the substitution

@@ -384,6 +384,10 @@ data Type
   --
   -- It includes the name of the type parameters and all the schema variables declared in it
   | IntermediateTypeSpecSchema [Identifier] [SpecVariable]
+  -- |
+  -- Intermediate type of the two reserved state parameters (`s_i` and `s_f`) of a specification of the IR
+  -- specification language (MSL mode, `convertSpecsToIR`), as `IntermediateTypeScopes` is for the CPS parameter
+  | IntermediateTypeState
   deriving (Eq, Show, Read, Data, Typeable, Ord)
 
 -- | A function declaration

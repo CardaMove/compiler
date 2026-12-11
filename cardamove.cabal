@@ -24,6 +24,7 @@ library
   exposed-modules:
       Aiken.AikenGenerator
       Aiken.ValidatorGenerator
+      IRSpecificationLang.IR_AST
       Move.AST
       Move.Lexer
       Move.Loader.Loader
@@ -39,6 +40,7 @@ library
       Move.Translations.TypeWitness
       Move.Translations.Utils
       Move.TranslationsMSL.Implications
+      Move.TranslationsMSL.IRConversion
       Move.TranslationsMSL.MSLUtils
       Move.TranslationsMSL.PolymorphismMSL
       Move.TranslationsMSL.PreProcessingMSL
@@ -118,6 +120,7 @@ test-suite cardamove-test
       Move.Translations.TypeWitnessSpec
       Move.Translations.UtilsSpec
       Move.TranslationsMSL.ImplicationsSpec
+      Move.TranslationsMSL.IRConversionSpec
       Move.TranslationsMSL.MSLUtilsSpec
       Move.TranslationsMSL.PolymorphismMSLSpec
       Move.TranslationsMSL.PreProcessingMSLSpec
