@@ -69,11 +69,60 @@ testConvertSpecsToIR = describe "Tests the function `convertSpecsToIR`" $ do
 
   it "Throws an error on a parameter named as a reserved state" $ do
     runOnSources ["script { fun f(s_i: u64) { abort 0 } spec f { ensures s_i == s_i; } }"]
-      `shouldThrow` errorCall "The spec block of Identifier \"f\" binds the reserved name of an IR state: Identifier \"s_i\""
+      `shouldThrow` errorCall "The spec block of Identifier \"f\" binds a reserved name: Identifier \"s_i\""
 
   it "Throws an error on a let named as a reserved state" $ do
     runOnSources ["script { fun f(a: u64) { abort 0 } spec f { let post s_f = a; ensures s_f == a; } }"]
-      `shouldThrow` errorCall "The spec block of Identifier \"f\" binds the reserved name of an IR state: Identifier \"s_f\""
+      `shouldThrow` errorCall "The spec block of Identifier \"f\" binds a reserved name: Identifier \"s_f\""
+
+  it "Throws an error on a parameter or a let named `result`" $ do
+    runOnSources ["script { fun f(result: u64) { abort 0 } spec f { ensures true; } }"]
+      `shouldThrow` errorCall "The spec block of Identifier \"f\" binds a reserved name: Identifier \"result\""
+    runOnSources ["script { fun f(a: u64) { abort 0 } spec f { let result = a; ensures true; } }"]
+      `shouldThrow` errorCall "The spec block of Identifier \"f\" binds a reserved name: Identifier \"result\""
+
+  it "Throws an error on a read of `result`, also in a field access" $ do
+    let moduleStr = "module NamedAddr::M { struct R has key { v: u64 } }"
+        scriptStr = "script { use NamedAddr::M; fun f(a: u64): M::R { abort 0 } spec f { ensures result.v == a; } }"
+    runOnSources [moduleStr, scriptStr]
+      `shouldThrow` errorCall "The spec block of Identifier \"f\" reads a reserved name: Identifier \"result\""
+
+  it "Throws an error on a read of `result` in every kind of member, also under `old`" $ do
+    let moduleStr = "module NamedAddr::M { struct R has key { v: u64 } }"
+        -- Each spec reads `result` (an address) in a different position: `aborts_if`, the right value of a `let`,
+        -- a `let post`, under `old`, and inside `modifies` (dropped by the conversion, but checked)
+        specs =
+          [ "aborts_if result == a;",
+            "let x = result; ensures x == a;",
+            "let post x = global<M::R>(result).v; ensures x == 0;",
+            "ensures old(exists<M::R>(result));",
+            "modifies global<M::R>(result);"
+          ]
+        scriptOf body = "script { use NamedAddr::M; fun f(a: address): address { abort 0 } spec f { " ++ body ++ " } }"
+    mapM_
+      ( \body ->
+          runOnSources [moduleStr, scriptOf body]
+            `shouldThrow` errorCall "The spec block of Identifier \"f\" reads a reserved name: Identifier \"result\""
+      )
+      specs
+
+  it "Throws an error on a read of a reserved state name in an `aborts_if`" $ do
+    runOnSources ["script { fun f(a: u64) { abort 0 } spec f { aborts_if s_i > a; } }"]
+      `shouldThrow` errorCall "The spec block of Identifier \"f\" reads a reserved name: Identifier \"s_i\""
+
+  it "Accepts a struct field named `result`, which is not a variable" $ do
+    let moduleStr = "module NamedAddr::M { struct R has key { result: u64 } }"
+        scriptStr = "script { use NamedAddr::M; fun f(a: address) { abort 0 } spec f { ensures global<M::R>(a).result == 0; } }"
+        irRoots = convertSpecsToIR $ runUpToImplications $ map (parse . scan) [moduleStr, scriptStr]
+    map (map specIRIdentifier . irRootSpecifications) irRoots `shouldBe` [[Identifier "f"]]
+
+  it "Does not check the spec blocks of the modules, which may read `result`" $ do
+    let moduleStr = "module NamedAddr::M { fun g(a: u64): u64 { abort 0 } spec g { ensures result == a; } }"
+    convertSpecsToIR (runUpToImplications [parse $ scan moduleStr]) `shouldBe` []
+
+  it "Throws an error on a read of a reserved state name not bound by the spec" $ do
+    runOnSources ["script { fun f(a: u64) { abort 0 } spec f { ensures s_f == a; } }"]
+      `shouldThrow` errorCall "The spec block of Identifier \"f\" reads a reserved name: Identifier \"s_f\""
 
   it "Throws an error on a function spec block without target function annotations" $ do
     evaluate (length $ show $ convertSpecsToIR [parse $ scan "script { spec f { ensures true; } }"])

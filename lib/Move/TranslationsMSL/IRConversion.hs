@@ -1,6 +1,6 @@
 module Move.TranslationsMSL.IRConversion (convertSpecsToIR) where
 
-import Data.Generics.Uniplate.Data (descend)
+import Data.Generics.Uniplate.Data (descend, universeBi)
 import Data.List (find)
 import Data.Maybe (mapMaybe)
 import IRSpecificationLang.IR_AST
@@ -32,6 +32,12 @@ finalStateIdentifier :: Identifier
 finalStateIdentifier = Identifier "s_f"
 
 -- |
+-- The reserved identifiers, which the MSL code of a converted spec block may neither bind nor read: the two states,
+-- and `result` (the return value of the target function, not supported: user, 2026-12-11)
+reservedIdentifiers :: [Identifier]
+reservedIdentifiers = [initialStateIdentifier, finalStateIdentifier, Identifier "result"]
+
+-- |
 -- The names of the IR state primitives (`global_IR`, `exists_IR`), called with the state, the type witness and the
 -- address, in this order (D10 of the PhD notes)
 stateCallIdentifiers :: (Identifier, Identifier)
@@ -48,7 +54,8 @@ stateCallIdentifiers = (Identifier "global_IR", Identifier "exists_IR")
 --
 -- The lets go in their own list, before every condition, which changes the meaning only if a let shadows a name read
 -- by an earlier condition (accepted, user 2026-12-11). A schema block, an unannotated spec, an `include`, a spec
--- variable, or a parameter or let named `s_i` / `s_f` (the reserved names of the states) is an error
+-- variable, or a reserved name (`s_i`, `s_f`, `result`, see `reservedIdentifiers`) bound by a parameter or a let, or
+-- read by any member (`modifies` included), is an error
 convertSpecBlock :: SpecBlock -> IRSpecification
 convertSpecBlock SpecBlock {specBlockTarget, specBlockMembers} = case specBlockTarget of
   SpecBlockTargetSchema schemaIdent _ ->
@@ -58,8 +65,10 @@ convertSpecBlock SpecBlock {specBlockTarget, specBlockMembers} = case specBlockT
   SpecBlockTargetFunction targetIdent (Just SpecBTFAnnotations {sbtfFunctionParameters})
     | Just member <- find isUnsupported specBlockMembers ->
         error $ "Unsupported member of the spec block of " ++ show targetIdent ++ " found by `convertSpecsToIR`: " ++ show member
-    | Just reserved <- find (`elem` [initialStateIdentifier, finalStateIdentifier]) boundIdentifiers ->
-        error $ "The spec block of " ++ show targetIdent ++ " binds the reserved name of an IR state: " ++ show reserved
+    | Just reserved <- find (`elem` reservedIdentifiers) boundIdentifiers ->
+        error $ "The spec block of " ++ show targetIdent ++ " binds a reserved name: " ++ show reserved
+    | Just reserved <- find (`elem` reservedIdentifiers) readIdentifiers ->
+        error $ "The spec block of " ++ show targetIdent ++ " reads a reserved name: " ++ show reserved
     | otherwise ->
         IRSpecification
           { specIRIdentifier = targetIdent,
@@ -71,6 +80,8 @@ convertSpecBlock SpecBlock {specBlockTarget, specBlockMembers} = case specBlockT
     where
       specLets = [specLet | SpecBlockMemberLet specLet <- specBlockMembers]
       boundIdentifiers = map parameterIdentifier sbtfFunctionParameters ++ map specLetIdentifier specLets
+      -- The variables read by the members (a struct field or a function named so is not a variable)
+      readIdentifiers = [ident | NameAccessChainExpr (LocalNameAccessChain ident) <- universeBi specBlockMembers]
   where
     -- Members left by the previous passes that the IR conversion does not support
     isUnsupported (SpecBlockMemberInclude _) = True
