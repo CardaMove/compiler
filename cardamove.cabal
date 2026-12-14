@@ -42,7 +42,9 @@ library
       Move.TranslationsMSL.Implications
       Move.TranslationsMSL.IRConversion
       Move.TranslationsMSL.MSLUtils
+      Move.TranslationsMSL.NameResolution
       Move.TranslationsMSL.PolymorphismMSL
+      Move.TranslationsMSL.PostProcessingMSL
       Move.TranslationsMSL.PreProcessingMSL
       Move.TranslationsMSL.SpecInlining
       Move.TranslationsMSL.TypeWitnessMSL
@@ -123,6 +125,7 @@ test-suite cardamove-test
       Move.TranslationsMSL.IRConversionSpec
       Move.TranslationsMSL.MSLUtilsSpec
       Move.TranslationsMSL.PolymorphismMSLSpec
+      Move.TranslationsMSL.PostProcessingMSLSpec
       Move.TranslationsMSL.PreProcessingMSLSpec
       Move.TranslationsMSL.SpecInliningSpec
       Move.TranslationsMSL.TypeWitnessMSLSpec

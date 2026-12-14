@@ -9,15 +9,26 @@ import Move.Translations.Utils (parenthesiseCompound)
 
 -- |
 -- MSL pass (doc/msl.md, step 6) converting the spec blocks into the IR specification language (`IR_AST`), the last
--- pass before validator generation. To be run after `rewriteImplications`: no `==>`, schema or MSL built-in call is
+-- pass before validator generation. To be run after `postProcessRootsMSL`: no `==>`, schema or MSL built-in call is
 -- left, `global` / `exists` / `old` being the nodes `IntermediateMSLGlobal`, `IntermediateExists`, `IntermediateMSLOld`.
 --
--- Only the scripts are converted (user, 2026-12-11), one `IRRoot` each, in the order of the input: Move modules,
+-- Only the scripts are converted (user, 2026-12-11), one `IRRoot` each, in the order of the input, named with the
+-- placeholder `script_<i>` (`i` counting the scripts from 0; user, 2026-12-14), with no import and no struct
+-- declaration yet (to do, doc/msl.md): Move modules,
 -- `CoinProxy` included, are skipped, as are every top level other than a spec block (uses, structs, constants).
 -- Each function spec block of a script becomes one `IRSpecification` (see `convertSpecBlock`), whose expressions are
 -- compiled with the two state parameters of the PhD notes (see `compileExpr`). No scope and no UUID are needed
 convertSpecsToIR :: [Root] -> [IRRoot]
-convertSpecsToIR roots = [IRRoot $ mapMaybe convertTopLevel scriptTopLevels | RScript Script {scriptTopLevels} <- roots]
+convertSpecsToIR roots =
+  [ IRRoot
+      { irRootIdentifier = Identifier $ "script_" ++ show index,
+        -- To do (doc/msl.md): the imports of the post-processed script and the struct declarations of the modules
+        irRootImports = [],
+        irRootNamedStructs = [],
+        irRootSpecifications = mapMaybe convertTopLevel scriptTopLevels
+      }
+    | (index, Script {scriptTopLevels}) <- zip [0 :: Int ..] [script | RScript script <- roots]
+  ]
   where
     -- Converts a spec block, and skips every other top level
     convertTopLevel (TopLevelSpecBlock specBlock) = Just $ convertSpecBlock specBlock

@@ -1,5 +1,8 @@
 [
   IRRoot {
+    irRootIdentifier = Identifier "script_0",
+    irRootImports = [],
+    irRootNamedStructs = [],
     irRootSpecifications = [
       IRSpecification {
         specIRIdentifier = Identifier "deposit",

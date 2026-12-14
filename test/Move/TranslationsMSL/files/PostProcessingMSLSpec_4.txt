@@ -1,0 +1,446 @@
+[
+  RModule (
+    Module {
+      moduleAddress = NumericalAddress (LiteralIntHex "0xab"),
+      moduleIdentifier = Identifier "main",
+      moduleTopLevels = [
+        TopLevelUse (
+          Use {
+            useAddress = NamedAddress (Identifier "utils"),
+            useIdentifier = Identifier "common_utils",
+            useAlias = Nothing,
+            useMembers = [
+              UseMember {useMemberIdentifier = Identifier "Addr",useMemberUseAlias = Nothing},
+              UseMember {useMemberIdentifier = Identifier "TWitness",useMemberUseAlias = Nothing},
+              UseMember {useMemberIdentifier = Identifier "TypeWithnessC",useMemberUseAlias = Nothing}
+            ]
+          }
+        ),
+        TopLevelUse (
+          Use {
+            useAddress = NamedAddress (Identifier "utils"),
+            useIdentifier = Identifier "signer_utils",
+            useAlias = Nothing,
+            useMembers = [UseMember {useMemberIdentifier = Identifier "Signer",useMemberUseAlias = Nothing}]
+          }
+        ),
+        TopLevelUse (
+          Use {
+            useAddress = NamedAddress (Identifier "aptos_framework"),
+            useIdentifier = Identifier "timestamp",
+            useAlias = Nothing,
+            useMembers = []
+          }
+        ),
+        TopLevelUse (
+          Use {
+            useAddress = NamedAddress (Identifier "utils"),
+            useIdentifier = Identifier "coin_utils",
+            useAlias = Nothing,
+            useMembers = []
+          }
+        ),
+        TopLevelUse (
+          Use {
+            useAddress = NumericalAddress (LiteralIntDec 42),
+            useIdentifier = Identifier "other",
+            useAlias = Nothing,
+            useMembers = []
+          }
+        ),
+        TopLevelUse (
+          Use {
+            useAddress = NumericalAddress (LiteralIntHex "0xab"),
+            useIdentifier = Identifier "lib",
+            useAlias = Nothing,
+            useMembers = []
+          }
+        ),
+        TopLevelNamedStruct (
+          NamedStruct {
+            namedStructIdentifier = Identifier "Own",
+            namedStructTypeParameters = [],
+            namedStructAbilities = [Key],
+            namedStructFields = [
+              NamedField {
+                fieldIdentifier = Identifier "s",
+                fieldType = TypeConstructor (
+                  UnaliasedNameAccessChain (NumericalAddress (LiteralIntHex "0xab")) (Identifier "lib") (Identifier "S")
+                ) []
+              },
+              NamedField {
+                fieldIdentifier = Identifier "c",
+                fieldType = TypeConstructor (
+                  UnaliasedNameAccessChain (NamedAddress (Identifier "utils")) (Identifier "coin_utils") (Identifier "Coin")
+                ) [TypeConstructor (LocalNameAccessChain (Identifier "u64")) []]
+              },
+              NamedField {
+                fieldIdentifier = Identifier "w",
+                fieldType = TypeConstructor (
+                  UnaliasedNameAccessChain (NumericalAddress (LiteralIntHex "0xab")) (Identifier "lib") (Identifier "W")
+                ) [TypeConstructor (LocalNameAccessChain (Identifier "Own")) []]
+              }
+            ]
+          }
+        ),
+        TopLevelSpecBlock (
+          SpecBlock {
+            specBlockTarget = SpecBlockTargetFunction (Identifier "f") (
+              Just (
+                SpecBTFAnnotations {
+                  sbtpFunctionTypeParameters = [
+                    TypeParameter {typeParameterIsPhantom = False,typeIdentifier = Identifier "tw_coin_type",typeConstraints = []}
+                  ],
+                  sbtfFunctionParameters = [
+                    Parameter {
+                      parameterIdentifier = Identifier "account",
+                      parameterType = TypeImmutableRef (TypeConstructor (LocalNameAccessChain (Identifier "signer")) []),
+                      parameterUUID = Just 1
+                    },
+                    Parameter {
+                      parameterIdentifier = Identifier "a",
+                      parameterType = TypeConstructor (LocalNameAccessChain (Identifier "address")) [],
+                      parameterUUID = Just 2
+                    },
+                    Parameter {
+                      parameterIdentifier = Identifier "tw_coin_type",
+                      parameterType = IntermediateTypeWitnessType,
+                      parameterUUID = Just 8
+                    }
+                  ]
+                }
+              )
+            ),
+            specBlockMembers = [
+              SpecBlockMemberLet (
+                SpecLet {
+                  specLetIsPost = False,
+                  specLetIdentifier = Identifier "x",
+                  specLetExpr = NameAccessChainExpr (LocalNameAccessChain (Identifier "a")),
+                  specLetUUID = Just 3
+                }
+              ),
+              SpecBlockMemberCondition (
+                SpecCondition {
+                  specConditionKind = SpecConditionEnsures,
+                  specConditionExpr = BinaryOpExprExpr (
+                    Eq (
+                      DotOrIndexChainExpr (
+                        DotAccess {
+                          dotAccessLeft = CastingTerm (
+                            Casting {
+                              castingExpr = IntermediateExprExpr (
+                                IntermediateAsData (
+                                  IntermediateExprExpr (
+                                    IntermediateMSLGlobal (NameAccessChainExpr (LocalNameAccessChain (Identifier "a"))) (
+                                      TypeConstructor (
+                                        UnaliasedNameAccessChain (NumericalAddress (LiteralIntHex "0xab")) (Identifier "lib") (Identifier "S")
+                                      ) []
+                                    ) (IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "S")) [])
+                                  )
+                                )
+                              ),
+                              castingType = TypeConstructor (
+                                UnaliasedNameAccessChain (NumericalAddress (LiteralIntHex "0xab")) (Identifier "lib") (Identifier "S")
+                              ) []
+                            }
+                          ),
+                          dotAccessRight = Identifier "v"
+                        }
+                      )
+                    ) (
+                      DotOrIndexChainExpr (
+                        DotAccess {
+                          dotAccessLeft = DotOrIndexChainExpr (
+                            DotAccess {
+                              dotAccessLeft = CastingTerm (
+                                Casting {
+                                  castingExpr = IntermediateExprExpr (
+                                    IntermediateAsData (
+                                      IntermediateExprExpr (
+                                        IntermediateMSLGlobal (NameAccessChainExpr (LocalNameAccessChain (Identifier "x"))) (
+                                          TypeConstructor (
+                                            UnaliasedNameAccessChain (NumericalAddress (LiteralIntHex "0xab")) (Identifier "lib") (Identifier "W")
+                                          ) [TypeConstructor (LocalNameAccessChain (Identifier "Own")) []]
+                                        ) (
+                                          IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "W")) [
+                                            IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "Own")) []
+                                          ]
+                                        )
+                                      )
+                                    )
+                                  ),
+                                  castingType = TypeConstructor (
+                                    UnaliasedNameAccessChain (NumericalAddress (LiteralIntHex "0xab")) (Identifier "lib") (Identifier "W")
+                                  ) [TypeConstructor (LocalNameAccessChain (Identifier "Own")) []]
+                                }
+                              ),
+                              dotAccessRight = Identifier "s"
+                            }
+                          ),
+                          dotAccessRight = Identifier "v"
+                        }
+                      )
+                    )
+                  )
+                }
+              ),
+              SpecBlockMemberCondition (
+                SpecCondition {
+                  specConditionKind = SpecConditionEnsures,
+                  specConditionExpr = IntermediateExprExpr (
+                    IntermediateExists (
+                      PositionalStructExprOrFunctionCallExpr (
+                        PositionalStructExprOrFunctionCall {
+                          pseofcNameAccessChain = UnaliasedNameAccessChain (NamedAddress (Identifier "utils")) (Identifier "signer_utils") (
+                            Identifier "address_of_IR"
+                          ),
+                          pseofcTypeArgs = [],
+                          pseofcFields = [NameAccessChainExpr (LocalNameAccessChain (Identifier "account"))]
+                        }
+                      )
+                    ) (TypeConstructor (LocalNameAccessChain (Identifier "Own")) []) (
+                      IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "Own")) []
+                    )
+                  )
+                }
+              ),
+              SpecBlockMemberCondition (
+                SpecCondition {
+                  specConditionKind = SpecConditionEnsures,
+                  specConditionExpr = IntermediateExprExpr (
+                    IntermediateExists (NameAccessChainExpr (LocalNameAccessChain (Identifier "a"))) (
+                      TypeConstructor (
+                        UnaliasedNameAccessChain (NamedAddress (Identifier "utils")) (Identifier "coin_utils") (Identifier "Coin")
+                      ) [IntermediateTypeData]
+                    ) (
+                      IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "Coin")) [
+                        IntermediateTypeWitnessIdent (Identifier "tw_coin_type")
+                      ]
+                    )
+                  )
+                }
+              ),
+              SpecBlockMemberCondition (
+                SpecCondition {
+                  specConditionKind = SpecConditionEnsures,
+                  specConditionExpr = IntermediateExprExpr (
+                    IntermediateExists (NameAccessChainExpr (LocalNameAccessChain (Identifier "a"))) (
+                      TypeConstructor (
+                        UnaliasedNameAccessChain (NamedAddress (Identifier "utils")) (Identifier "coin_utils") (Identifier "CoinStore")
+                      ) [IntermediateTypeData]
+                    ) (
+                      IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "CoinStore")) [
+                        IntermediateTypeWitnessIdent (Identifier "tw_coin_type")
+                      ]
+                    )
+                  )
+                }
+              ),
+              SpecBlockMemberCondition (
+                SpecCondition {
+                  specConditionKind = SpecConditionEnsures,
+                  specConditionExpr = IntermediateExprExpr (
+                    IntermediateExists (ValueLiteral (Address (NumericalAddress (LiteralIntHex "0xab")))) (
+                      TypeConstructor (
+                        UnaliasedNameAccessChain (NumericalAddress (LiteralIntDec 42)) (Identifier "other") (Identifier "T")
+                      ) []
+                    ) (IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "T")) [])
+                  )
+                }
+              ),
+              SpecBlockMemberCondition (
+                SpecCondition {
+                  specConditionKind = SpecConditionAbortsIf,
+                  specConditionExpr = UnaryOpExpr (
+                    Negation (
+                      IntermediateExprExpr (
+                        IntermediateExists (ValueLiteral (Address (NamedAddress (Identifier "aptos_framework")))) (
+                          TypeConstructor (
+                            UnaliasedNameAccessChain (NamedAddress (Identifier "aptos_framework")) (Identifier "timestamp") (
+                              Identifier "CurrentTimeMicroseconds"
+                            )
+                          ) []
+                        ) (IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "CurrentTimeMicroseconds")) [])
+                      )
+                    )
+                  )
+                }
+              ),
+              SpecBlockMemberCondition (
+                SpecCondition {
+                  specConditionKind = SpecConditionAbortsIf,
+                  specConditionExpr = BinaryOpExprExpr (
+                    Gt (
+                      PositionalStructExprOrFunctionCallExpr (
+                        PositionalStructExprOrFunctionCall {
+                          pseofcNameAccessChain = UnaliasedNameAccessChain (NamedAddress (Identifier "aptos_framework")) (
+                            Identifier "timestamp"
+                          ) (Identifier "spec_now_seconds"),
+                          pseofcTypeArgs = [],
+                          pseofcFields = []
+                        }
+                      )
+                    ) (ValueLiteral (Numerical (LiteralIntDec 0)))
+                  )
+                }
+              )
+            ],
+            specBlockUUID = Just 0
+          }
+        )
+      ]
+    }
+  ),
+  RScript (
+    Script {
+      scriptTopLevels = [
+        TopLevelUse (
+          Use {
+            useAddress = NamedAddress (Identifier "utils"),
+            useIdentifier = Identifier "common_utils",
+            useAlias = Nothing,
+            useMembers = [
+              UseMember {useMemberIdentifier = Identifier "Addr",useMemberUseAlias = Nothing},
+              UseMember {useMemberIdentifier = Identifier "TWitness",useMemberUseAlias = Nothing},
+              UseMember {useMemberIdentifier = Identifier "TypeWithnessC",useMemberUseAlias = Nothing}
+            ]
+          }
+        ),
+        TopLevelUse (
+          Use {
+            useAddress = NamedAddress (Identifier "utils"),
+            useIdentifier = Identifier "signer_utils",
+            useAlias = Nothing,
+            useMembers = [UseMember {useMemberIdentifier = Identifier "Signer",useMemberUseAlias = Nothing}]
+          }
+        ),
+        TopLevelUse (
+          Use {
+            useAddress = NumericalAddress (LiteralIntDec 42),
+            useIdentifier = Identifier "other",
+            useAlias = Nothing,
+            useMembers = []
+          }
+        ),
+        TopLevelUse (
+          Use {
+            useAddress = NumericalAddress (LiteralIntHex "0xab"),
+            useIdentifier = Identifier "lib",
+            useAlias = Nothing,
+            useMembers = []
+          }
+        ),
+        TopLevelUse (
+          Use {
+            useAddress = NumericalAddress (LiteralIntHex "0xab"),
+            useIdentifier = Identifier "main",
+            useAlias = Nothing,
+            useMembers = []
+          }
+        ),
+        TopLevelConstant (
+          Constant {
+            constantIdentifier = Identifier "C",
+            constantType = TypeConstructor (LocalNameAccessChain (Identifier "u64")) [],
+            constantExpression = ValueLiteral (Numerical (LiteralIntDec 1)),
+            constantUUID = Just 4
+          }
+        ),
+        TopLevelSpecBlock (
+          SpecBlock {
+            specBlockTarget = SpecBlockTargetFunction (Identifier "g") (
+              Just (
+                SpecBTFAnnotations {
+                  sbtpFunctionTypeParameters = [],
+                  sbtfFunctionParameters = [
+                    Parameter {
+                      parameterIdentifier = Identifier "account",
+                      parameterType = TypeImmutableRef (TypeConstructor (LocalNameAccessChain (Identifier "signer")) []),
+                      parameterUUID = Just 6
+                    }
+                  ]
+                }
+              )
+            ),
+            specBlockMembers = [
+              SpecBlockMemberLet (
+                SpecLet {
+                  specLetIsPost = False,
+                  specLetIdentifier = Identifier "addr",
+                  specLetExpr = PositionalStructExprOrFunctionCallExpr (
+                    PositionalStructExprOrFunctionCall {
+                      pseofcNameAccessChain = UnaliasedNameAccessChain (NamedAddress (Identifier "utils")) (Identifier "signer_utils") (
+                        Identifier "address_of_IR"
+                      ),
+                      pseofcTypeArgs = [],
+                      pseofcFields = [NameAccessChainExpr (LocalNameAccessChain (Identifier "account"))]
+                    }
+                  ),
+                  specLetUUID = Just 7
+                }
+              ),
+              SpecBlockMemberCondition (
+                SpecCondition {
+                  specConditionKind = SpecConditionEnsures,
+                  specConditionExpr = IntermediateExprExpr (
+                    IntermediateExists (NameAccessChainExpr (LocalNameAccessChain (Identifier "addr"))) (
+                      TypeConstructor (
+                        UnaliasedNameAccessChain (NumericalAddress (LiteralIntHex "0xab")) (Identifier "main") (Identifier "Own")
+                      ) []
+                    ) (IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "Own")) [])
+                  )
+                }
+              ),
+              SpecBlockMemberCondition (
+                SpecCondition {
+                  specConditionKind = SpecConditionEnsures,
+                  specConditionExpr = BinaryOpExprExpr (
+                    Eq (
+                      DotOrIndexChainExpr (
+                        DotAccess {
+                          dotAccessLeft = CastingTerm (
+                            Casting {
+                              castingExpr = IntermediateExprExpr (
+                                IntermediateAsData (
+                                  IntermediateExprExpr (
+                                    IntermediateMSLGlobal (NameAccessChainExpr (LocalNameAccessChain (Identifier "addr"))) (
+                                      TypeConstructor (
+                                        UnaliasedNameAccessChain (NumericalAddress (LiteralIntHex "0xab")) (Identifier "lib") (Identifier "S")
+                                      ) []
+                                    ) (IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "S")) [])
+                                  )
+                                )
+                              ),
+                              castingType = TypeConstructor (
+                                UnaliasedNameAccessChain (NumericalAddress (LiteralIntHex "0xab")) (Identifier "lib") (Identifier "S")
+                              ) []
+                            }
+                          ),
+                          dotAccessRight = Identifier "v"
+                        }
+                      )
+                    ) (NameAccessChainExpr (LocalNameAccessChain (Identifier "C")))
+                  )
+                }
+              ),
+              SpecBlockMemberCondition (
+                SpecCondition {
+                  specConditionKind = SpecConditionEnsures,
+                  specConditionExpr = IntermediateExprExpr (
+                    IntermediateExists (NameAccessChainExpr (LocalNameAccessChain (Identifier "addr"))) (
+                      TypeConstructor (
+                        UnaliasedNameAccessChain (NumericalAddress (LiteralIntDec 42)) (Identifier "other") (Identifier "T")
+                      ) []
+                    ) (IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "T")) [])
+                  )
+                }
+              )
+            ],
+            specBlockUUID = Just 5
+          }
+        )
+      ]
+    }
+  )
+]

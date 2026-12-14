@@ -1,4 +1,13 @@
-module Move.Translations.PostProcessing (postProcessRoot, isStdSignerTopLevel) where
+module Move.Translations.PostProcessing
+  ( postProcessRoot,
+    isStdSignerTopLevel,
+    resolveNamedAddress,
+    normalizeModule,
+    normalizeUnaliasedNameAccessChain,
+    lowercaseAddress,
+    lowercaseIdentifier,
+  )
+where
 
 import Data.Char (toLower)
 import Data.Generics.Uniplate.Data (transformBi)
@@ -32,17 +41,7 @@ postProcessRoot root addrAssociations =
         (RModule m@Module {moduleTopLevels}) -> RModule $ m {moduleTopLevels = stdLibUses ++ filter (not . isStdSignerTopLevel) moduleTopLevels}
         (RScript s@Script {scriptTopLevels}) -> RScript $ s {scriptTopLevels = stdLibUses ++ filter (not . isStdSignerTopLevel) scriptTopLevels}
 
-      root'' = transformBi resolveAddress root'
-        where
-          resolveAddress :: Address -> Address
-          resolveAddress addr@(NamedAddress ident) =
-            if addr `elem` [utilsLibAddress, stdLibAddress, aptosFrameworkLibAddress]
-              -- Leave the address for utils, Move stdlib and aptos framework unchanged
-              then addr
-              else case Map.lookup ident addrAssociations of
-                Nothing -> error $ "Unresolved named address: " ++ show addr
-                Just num -> NumericalAddress num
-          resolveAddress addr = addr
+      root'' = transformBi (resolveNamedAddress addrAssociations) root'
 
       root''' = transformBi normalizeModule $ transformBi normalizeUse $ transformBi normalizeUnaliasedNameAccessChain root''
 
@@ -61,6 +60,19 @@ postProcessRoot root addrAssociations =
                 pseofcFields = [IntermediateExprExpr $ IntermediateAnonymousFunction condition]
               }
         rewriteAssertBang expr = expr
+
+-- |
+-- Resolves a named address into its numerical address, using the `[addresses]` table of the `Move.toml`.
+-- The addresses of utils, Move stdlib and aptos framework are left unchanged; any other unresolved named address
+-- is an error. Numerical addresses are returned as they are
+resolveNamedAddress :: AddrAssociations -> Address -> Address
+resolveNamedAddress addrAssociations addr@(NamedAddress ident) =
+  if addr `elem` [utilsLibAddress, stdLibAddress, aptosFrameworkLibAddress]
+    then addr
+    else case Map.lookup ident addrAssociations of
+      Nothing -> error $ "Unresolved named address: " ++ show addr
+      Just num -> NumericalAddress num
+resolveNamedAddress _ addr = addr
 
 -- | Scripts in Move expose entry points implicitly; normalize their function modifiers accordingly.
 forceScriptFunctionsPublicEntry :: Root -> Root

@@ -16,6 +16,7 @@ import Move.TranslationsMSL.IRConversion (convertSpecsToIR)
 import Move.TranslationsMSL.Implications (rewriteImplications)
 import Move.TranslationsMSL.MSLUtils (rewriteMSLBuiltinsAsIR)
 import Move.TranslationsMSL.PolymorphismMSL (translatePolymorphismInSpecs)
+import Move.TranslationsMSL.PostProcessingMSL (postProcessRootsMSL)
 import Move.TranslationsMSL.PreProcessingMSL (annotateSpecBlocks, stripMoveFunctions)
 import Move.TranslationsMSL.SpecInlining (inlineSpecSchemas)
 import Move.TranslationsMSL.TypeWitnessMSL (translateTParamsInSpecs)
@@ -47,10 +48,10 @@ moveTranspiler files addrAssoc = do
 -- Given the whole parsed ASTs, translates them for the MSL on-chain mode (the default `--onchain-mode` is `move`).
 -- Not implemented yet: it runs the passes written so far (`annotateSpecBlocks`, `stripMoveFunctions`,
 -- `inlineSpecSchemas`, `annotateBindingsWithUUID`, `translateTParamsInSpecs`, `rewriteMSLBuiltinsAsIR`,
--- `translatePolymorphismInSpecs`, `rewriteImplications`, `convertSpecsToIR`), then always fails, since the MSL validator generation
+-- `translatePolymorphismInSpecs`, `rewriteImplications`, `postProcessRootsMSL`, `convertSpecsToIR`), then always fails, since the MSL validator generation
 -- does not exist yet (steps 6 and 7 of doc/msl.md); its signature is a placeholder until then
 mslTranspiler :: [(FilePath, Root)] -> AddrAssociations -> IO [(FilePath, Root)]
-mslTranspiler files _addrAssoc = do
+mslTranspiler files addrAssoc = do
   -- Each step is fully evaluated (via `show`) so that its errors surface before the final failure
   step1Annotated <- tryIO "annotateSpecBlocks" $ forceRoots $ map (annotateSpecBlocks . snd) files
 
@@ -60,7 +61,7 @@ mslTranspiler files _addrAssoc = do
 
   (step4UUIDs, uuidAfterAnnotations) <- tryIO "annotateBindingsWithUUID" $ forceRootsWithState $ runState (mapM annotateBindingsWithUUID step3Inlined) 0
 
-  -- NOTE: `rewriteMSLBuiltinsAsIR`, `translatePolymorphismInSpecs`, `rewriteImplications` and `convertSpecsToIR` create no UUID, so they do not take part in the
+  -- NOTE: `rewriteMSLBuiltinsAsIR`, `translatePolymorphismInSpecs`, `rewriteImplications`, `postProcessRootsMSL` and `convertSpecsToIR` create no UUID, so they do not take part in the
   -- threading; the counter after `translateTParamsInSpecs` is to be resumed by the next pass that creates UUIDs
   step5TypeWitness <- tryIO "translateTParamsInSpecs" $ forceRoots $ evalState (translateTParamsInSpecs step4UUIDs) uuidAfterAnnotations
 
@@ -70,8 +71,11 @@ mslTranspiler files _addrAssoc = do
 
   step8Implications <- tryIO "rewriteImplications" $ forceRoots $ rewriteImplications step7Polymorphism
 
+  -- Scripts and modules: full qualification, library names, addresses, lowercasing, witnesses, imports
+  step9PostProcessing <- tryIO "postProcessRootsMSL" $ forceRoots $ postProcessRootsMSL addrAssoc step8Implications
+
   -- The scripts only, each converted into an `IRRoot` of the IR specification language
-  _step9IR <- tryIO "convertSpecsToIR" $ evaluate $ forceShow $ convertSpecsToIR step8Implications
+  _step10IR <- tryIO "convertSpecsToIR" $ evaluate $ forceShow $ convertSpecsToIR step9PostProcessing
 
   ioError $ userError "The MSL on-chain mode is not implemented yet: use `--onchain-mode move`"
   where

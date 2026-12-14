@@ -60,6 +60,14 @@ testConvertSpecsToIR = describe "Tests the function `convertSpecsToIR`" $ do
     moduleRoot <- parseFixture 0
     convertSpecsToIR (runUpToImplications [moduleRoot]) `shouldBe` []
 
+  it "Names the IR roots script_<i>, counting the scripts only from 0, with no import and no struct yet" $ do
+    let moduleStr = "module NamedAddr::M { struct R has key { v: u64 } }"
+        script = "script { fun f() { abort 0 } spec f { ensures true; } }"
+        irRoots = convertSpecsToIR $ runUpToImplications $ map (parse . scan) [script, moduleStr, script, script]
+    map irRootIdentifier irRoots `shouldBe` map Identifier ["script_0", "script_1", "script_2"]
+    map irRootImports irRoots `shouldBe` [[], [], []]
+    map irRootNamedStructs irRoots `shouldBe` [[], [], []]
+
   it "Keeps the lets in the order of the spec block, and the scripts in the order of the input" $ do
     let first = "script { fun first(a: u64) { abort 0 } spec first { let x = a; ensures x == a; let post y = x; let z = y; } }"
         second = "script { fun second() { abort 0 } spec second { ensures true; } }"

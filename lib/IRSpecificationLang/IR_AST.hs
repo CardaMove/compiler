@@ -12,20 +12,24 @@ module IRSpecificationLang.IR_AST
     IRSpecificationParameter (..),
     IRSpecificationLet (..),
     IRSpecificationCondition (..),
+    IRNamedStruct (..),
   )
 where
 
 import Data.Data (Data, Typeable)
-import Move.AST (Expr, Identifier, Type)
+import Move.AST (Expr, Identifier, Type, NamedField)
 
 -- |
 -- Root of the IR: the conversion of a single Move script (Move modules are not converted).
 --
--- For now it holds only the specifications of the script, in the order of their spec blocks; it is meant to be
--- extended with the imports and the struct declarations the specifications need
-newtype IRRoot
+-- It holds the identifier of the roor, along with imports, struct declaration and specifications
+data IRRoot
   = IRRoot
-  { irRootSpecifications :: [IRSpecification]
+  { 
+    irRootIdentifier :: Identifier,
+    irRootImports :: [Identifier],
+    irRootNamedStructs :: [IRNamedStruct],
+    irRootSpecifications :: [IRSpecification]
   }
   deriving (Eq, Show, Read, Data, Typeable)
 
@@ -76,4 +80,16 @@ data IRSpecificationLet
 --
 -- It is assumed that the condition is already compiled with the correct evaluation state (pre or post)
 newtype IRSpecificationCondition = IRSpecificationCondition Expr
+  deriving (Eq, Show, Read, Data, Typeable)
+
+
+-- |
+-- Represents a declaration of a named struct
+data IRNamedStruct
+  = IRNamedStruct
+  {
+    irNamedStructIdentifier :: Identifier,
+    irNamedStructTypeParameters :: [Identifier],
+    irNamedStructFields :: [NamedField]
+  }
   deriving (Eq, Show, Read, Data, Typeable)
