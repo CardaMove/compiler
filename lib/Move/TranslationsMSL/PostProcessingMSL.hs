@@ -1,7 +1,7 @@
 -- |
 -- Post processing of the MSL pipeline (doc/msl.md, step 6): handles the Aiken-related quirks on the roots (scripts and
 -- modules) before the conversion to the IR specification language
-module Move.TranslationsMSL.PostProcessingMSL (postProcessRootsMSL, mslUtilsUses) where
+module Move.TranslationsMSL.PostProcessingMSL (postProcessRootsMSL) where
 
 import Data.Generics.Uniplate.Data (transformBi, universeBi)
 import qualified Data.Set as Set
@@ -36,8 +36,9 @@ import Move.TranslationsMSL.NameResolution
 -- 3. named addresses are resolved (`resolveNamedAddress`; `utils`, `std`, `aptos_framework` kept, others an error);
 -- 4. module identifiers (declarations and chains) and hex addresses (everywhere, chains included) are lowercased;
 -- 5. the chain of every type witness becomes the bare struct name (it is the runtime key; clashes not considered);
--- 6. every user `use` is removed, and the fixed MSL utils imports (`mslUtilsUses`) plus one module import per module
---    referenced by a qualified chain (own module and modules of `mslUtilsUses` excluded) are added first.
+-- 6. every user `use` is removed, and one module import per module referenced by a qualified chain (own module
+--    excluded) is added first. No member import is added (user 2026-12-14): the Aiken names of the IR's primitive
+--    types (`Addr`, `TWitness`, `Signer`, ...) are imported by the generator of the IR.
 --
 -- No scope and no UUID are needed. Shadowing is ignored: a variable named like an imported member is qualified
 postProcessRootsMSL :: AddrAssociations -> [Root] -> [Root]
@@ -85,39 +86,17 @@ bareWitness (IntermediateTypeWithnessC nac args) = IntermediateTypeWithnessC (Lo
 bareWitness tw = tw
 
 -- |
--- The fixed imports of the custom Aiken library added to every root by the MSL post processing
-mslUtilsUses :: [Use]
-mslUtilsUses =
-  [ Use
-      { useAddress = utilsLibAddress,
-        useIdentifier = Identifier "common_utils",
-        useAlias = Nothing,
-        useMembers = map member ["Addr", "TWitness", "TypeWithnessC"]
-      },
-    Use
-      { useAddress = utilsLibAddress,
-        useIdentifier = Identifier "signer_utils",
-        useAlias = Nothing,
-        useMembers = [member "Signer"]
-      }
-  ]
-  where
-    member name = UseMember {useMemberIdentifier = Identifier name, useMemberUseAlias = Nothing}
-
--- |
--- Removes every `use` of the root and adds, first, the fixed `mslUtilsUses` and one module import per module referenced
--- by a qualified chain of the root (sorted, without duplicates), excluding the root's own module and the modules
--- already imported by `mslUtilsUses`
+-- Removes every `use` of the root and adds, first, one module import per module referenced by a qualified chain of the
+-- root (sorted, without duplicates), excluding the root's own module
 regenerateImports :: Root -> Root
 regenerateImports root =
   let ownModule = case root of
         RModule Module {moduleAddress, moduleIdentifier} -> [(moduleAddress, moduleIdentifier)]
         RScript _ -> []
-      fixedModules = [(useAddress, useIdentifier) | Use {useAddress, useIdentifier} <- mslUtilsUses]
       referenced = Set.fromList [(address, moduleIdent) | UnaliasedNameAccessChain address moduleIdent _ <- universeBi root] :: Set.Set ModuleKey
-      imported = Set.toAscList $ referenced `Set.difference` Set.fromList (ownModule ++ fixedModules)
+      imported = Set.toAscList $ referenced `Set.difference` Set.fromList ownModule
       moduleUse (address, moduleIdent) = Use {useAddress = address, useIdentifier = moduleIdent, useAlias = Nothing, useMembers = []}
-      newUses = map TopLevelUse (mslUtilsUses ++ map moduleUse imported)
+      newUses = map (TopLevelUse . moduleUse) imported
    in withTopLevels root (newUses ++ filter (not . isUse) (rootTopLevels root))
   where
     -- Checks if a top level is a `use`

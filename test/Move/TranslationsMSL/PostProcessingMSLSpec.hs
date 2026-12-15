@@ -16,7 +16,7 @@ import Move.TranslationsMSL.IRConversion (convertSpecsToIR)
 import Move.TranslationsMSL.Implications (rewriteImplications)
 import Move.TranslationsMSL.MSLUtils (rewriteMSLBuiltinsAsIR)
 import Move.TranslationsMSL.PolymorphismMSL (translatePolymorphismInSpecs)
-import Move.TranslationsMSL.PostProcessingMSL (mslUtilsUses, postProcessRootsMSL)
+import Move.TranslationsMSL.PostProcessingMSL (postProcessRootsMSL)
 import Move.TranslationsMSL.PreProcessingMSL (annotateSpecBlocks, stripMoveFunctions)
 import Move.TranslationsMSL.SpecInlining (inlineSpecSchemas)
 import Move.TranslationsMSL.TypeWitnessMSL (translateTParamsInSpecs)
@@ -66,8 +66,8 @@ testPostProcessRootsMSL = describe "Tests the function `postProcessRootsMSL`" $ 
     -- Module `Main`: member import (`S`), aliased module (`L::W`), module import (`Other::T`), `Self::Own` and the own
     -- `Own` local, field types qualified; `address_of` -> `utils::signer_utils::address_of_IR`, `coin::X` ->
     -- `utils::coin_utils::X`, `timestamp::*` untouched; `@NamedAddr` -> `@0xab`; variables and primitive types
-    -- unchanged; witnesses bare (`Coin`, `W<Own>`, ...); the user uses replaced by the fixed utils imports and one
-    -- module import per referenced module (`lib` once). Script: own constant `C` local, `signer::address_of` mapped,
+    -- unchanged; witnesses bare (`Coin`, `W<Own>`, ...); the user uses replaced by one member-less module import per
+    -- referenced module (`lib` once, utils modules included). Script: own constant `C` local, `signer::address_of` mapped,
     -- `Own` from `main`, an explicit `OtherAddr::Other::T`
     drop 2 (postProcessRootsMSL fixtureAddresses (runUpToImplications roots)) `shouldBe` read expectedStr
 
@@ -75,7 +75,7 @@ testPostProcessRootsMSL = describe "Tests the function `postProcessRootsMSL`" $ 
     let moduleStr = "module NamedAddr::M { struct R has key { v: u64 } fun f(a: address) { abort 0 } spec f { ensures exists<NamedAddr::M::R>(a); } }"
         results = postProcessRootsMSL fixtureAddresses $ runUpToImplications [parse $ scan moduleStr]
     length results `shouldBe` 1
-    concatMap rootUses results `shouldBe` mslUtilsUses
+    concatMap rootUses results `shouldBe` []
     [nac | nac <- universeBi results, chainName nac == Identifier "R"] `shouldBe` [LocalNameAccessChain (Identifier "R"), LocalNameAccessChain (Identifier "R")]
 
   it "Fails on a named address missing from the address table" $ do
@@ -89,17 +89,16 @@ testPostProcessRootsMSL = describe "Tests the function `postProcessRootsMSL`" $ 
         keptAddresses = [utilsLibAddress, stdLibAddress, aptosFrameworkLibAddress]
     length result `shouldBe` length files
     [a | a@(NamedAddress _) <- universeBi result, a `notElem` keptAddresses] `shouldBe` []
-    -- Every root starts with the fixed utils imports; the other uses are member-less module imports
-    mapM_ (\root -> take 2 (rootUses root) `shouldBe` mslUtilsUses) result
-    [u | root <- result, u@Use {useMembers} <- drop 2 (rootUses root), not (null useMembers)] `shouldBe` []
+    -- Every use is a member-less module import (no fixed utils import, user 2026-12-14)
+    [u | root <- result, u@Use {useMembers} <- rootUses root, not (null useMembers)] `shouldBe` []
     -- Module identifiers lowercased, in declarations and chains
     [ident | Module {moduleIdentifier = Identifier ident} <- universeBi result, any isUpper ident] `shouldBe` []
     [m | UnaliasedNameAccessChain _ (Identifier m) _ <- universeBi result, any isUpper m] `shouldBe` []
     witnessChains result `shouldSatisfy` (not . null)
     [nac | nac <- witnessChains result, not (isLocal nac)] `shouldBe` []
     [nac | nac@(UnaliasedNameAccessChain address (Identifier "signer") _) <- universeBi result, address == stdLibAddress] `shouldBe` []
-    -- The conversion to IR still runs on the result
-    length (convertSpecsToIR result :: [IRRoot]) `shouldBe` 4
+    -- The conversion to IR still runs on the result (one IR root per script and module)
+    length (convertSpecsToIR result :: [IRRoot]) `shouldBe` 6
   where
     -- Checks if a chain is a local name
     isLocal (LocalNameAccessChain _) = True

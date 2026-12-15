@@ -1,8 +1,37 @@
 [
   IRRoot {
-    irRootIdentifier = Identifier "script_0",
+    irRootIdentifier = Identifier "module_0xab_irconversion",
     irRootImports = [],
+    irRootNamedStructs = [
+      IRNamedStruct {
+        irNamedStructIdentifier = Identifier "Counter",
+        irNamedStructTypeParameters = [Identifier "tw_coin_type"],
+        irNamedStructFields = [
+          NamedField {
+            fieldIdentifier = Identifier "amount",
+            fieldType = TypeConstructor (LocalNameAccessChain (Identifier "u64")) []
+          }
+        ]
+      },
+      IRNamedStruct {
+        irNamedStructIdentifier = Identifier "Box",
+        irNamedStructTypeParameters = [Identifier "tw_t"],
+        irNamedStructFields = [
+          NamedField {
+            fieldIdentifier = Identifier "value",
+            fieldType = TypeConstructor (LocalNameAccessChain (Identifier "tw_t")) []
+          }
+        ]
+      }
+    ],
+    irRootPositionalStructs = [],
+    irRootSpecifications = []
+  },
+  IRRoot {
+    irRootIdentifier = Identifier "script_0",
+    irRootImports = [Identifier "module_utils_signer_utils", Identifier "module_0xab_irconversion"],
     irRootNamedStructs = [],
+    irRootPositionalStructs = [],
     irRootSpecifications = [
       IRSpecification {
         specIRIdentifier = Identifier "deposit",
@@ -24,7 +53,9 @@
             specIRLetIdentifier = Identifier "addr",
             specIRLetExpr = PositionalStructExprOrFunctionCallExpr (
               PositionalStructExprOrFunctionCall {
-                pseofcNameAccessChain = LocalNameAccessChain (Identifier "address_of"),
+                pseofcNameAccessChain = AliasedNameAccessChain (Identifier "module_utils_signer_utils") (
+                  Identifier "address_of_IR"
+                ),
                 pseofcTypeArgs = [],
                 pseofcFields = [NameAccessChainExpr (LocalNameAccessChain (Identifier "s"))]
               }
@@ -47,9 +78,7 @@
                               NameAccessChainExpr (LocalNameAccessChain (Identifier "s_i")),
                               IntermediateExprExpr (
                                 IntermediateTypeWitnessExprExpr (
-                                  IntermediateTypeWithnessC (
-                                    AliasedNameAccessChain (Identifier "IRConversion") (Identifier "Counter")
-                                  ) [
+                                  IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "Counter")) [
                                     IntermediateTypeWitnessIdent (Identifier "tw_coin_type")
                                   ]
                                 )
@@ -61,7 +90,7 @@
                       )
                     ),
                     castingType = TypeConstructor (
-                      AliasedNameAccessChain (Identifier "IRConversion") (Identifier "Counter")
+                      AliasedNameAccessChain (Identifier "module_0xab_irconversion") (Identifier "Counter")
                     ) [IntermediateTypeData]
                   }
                 ),
@@ -86,9 +115,7 @@
                               NameAccessChainExpr (LocalNameAccessChain (Identifier "s_f")),
                               IntermediateExprExpr (
                                 IntermediateTypeWitnessExprExpr (
-                                  IntermediateTypeWithnessC (
-                                    AliasedNameAccessChain (Identifier "IRConversion") (Identifier "Counter")
-                                  ) [
+                                  IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "Counter")) [
                                     IntermediateTypeWitnessIdent (Identifier "tw_coin_type")
                                   ]
                                 )
@@ -100,7 +127,7 @@
                       )
                     ),
                     castingType = TypeConstructor (
-                      AliasedNameAccessChain (Identifier "IRConversion") (Identifier "Counter")
+                      AliasedNameAccessChain (Identifier "module_0xab_irconversion") (Identifier "Counter")
                     ) [IntermediateTypeData]
                   }
                 ),
@@ -125,9 +152,7 @@
                             NameAccessChainExpr (LocalNameAccessChain (Identifier "s_i")),
                             IntermediateExprExpr (
                               IntermediateTypeWitnessExprExpr (
-                                IntermediateTypeWithnessC (
-                                  AliasedNameAccessChain (Identifier "IRConversion") (Identifier "Counter")
-                                ) [
+                                IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "Counter")) [
                                   IntermediateTypeWitnessIdent (Identifier "tw_coin_type")
                                 ]
                               )
@@ -178,9 +203,7 @@
                                       NameAccessChainExpr (LocalNameAccessChain (Identifier "s_i")),
                                       IntermediateExprExpr (
                                         IntermediateTypeWitnessExprExpr (
-                                          IntermediateTypeWithnessC (
-                                            AliasedNameAccessChain (Identifier "IRConversion") (Identifier "Counter")
-                                          ) [
+                                          IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "Counter")) [
                                             IntermediateTypeWitnessIdent (Identifier "tw_coin_type")
                                           ]
                                         )
@@ -192,7 +215,7 @@
                               )
                             ),
                             castingType = TypeConstructor (
-                              AliasedNameAccessChain (Identifier "IRConversion") (Identifier "Counter")
+                              AliasedNameAccessChain (Identifier "module_0xab_irconversion") (Identifier "Counter")
                             ) [IntermediateTypeData]
                           }
                         ),
@@ -226,11 +249,7 @@
                                             NameAccessChainExpr (LocalNameAccessChain (Identifier "s_i")),
                                             IntermediateExprExpr (
                                               IntermediateTypeWitnessExprExpr (
-                                                IntermediateTypeWithnessC (
-                                                  AliasedNameAccessChain (Identifier "IRConversion") (
-                                                    Identifier "Counter"
-                                                  )
-                                                ) [
+                                                IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "Counter")) [
                                                   IntermediateTypeWitnessIdent (Identifier "tw_coin_type")
                                                 ]
                                               )
@@ -242,10 +261,10 @@
                                     )
                                   ),
                                   castingType = TypeConstructor (
-                                    AliasedNameAccessChain (Identifier "IRConversion") (Identifier "Counter")
-                                  ) [
-                                    IntermediateTypeData
-                                  ]
+                                    AliasedNameAccessChain (Identifier "module_0xab_irconversion") (
+                                      Identifier "Counter"
+                                    )
+                                  ) [IntermediateTypeData]
                                 }
                               ),
                               dotAccessRight = Identifier "amount"
@@ -279,9 +298,7 @@
                             NameAccessChainExpr (LocalNameAccessChain (Identifier "s_i")),
                             IntermediateExprExpr (
                               IntermediateTypeWitnessExprExpr (
-                                IntermediateTypeWithnessC (
-                                  AliasedNameAccessChain (Identifier "IRConversion") (Identifier "Box")
-                                ) [
+                                IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "Box")) [
                                   IntermediateTypeWitnessIdent (Identifier "tw_coin_type")
                                 ]
                               )
@@ -308,9 +325,7 @@
                                   NameAccessChainExpr (LocalNameAccessChain (Identifier "s_f")),
                                   IntermediateExprExpr (
                                     IntermediateTypeWitnessExprExpr (
-                                      IntermediateTypeWithnessC (
-                                        AliasedNameAccessChain (Identifier "IRConversion") (Identifier "Box")
-                                      ) [
+                                      IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "Box")) [
                                         IntermediateTypeWitnessIdent (Identifier "tw_coin_type")
                                       ]
                                     )
@@ -322,14 +337,16 @@
                           )
                         ),
                         castingType = TypeConstructor (
-                          AliasedNameAccessChain (Identifier "IRConversion") (Identifier "Box")
+                          AliasedNameAccessChain (Identifier "module_0xab_irconversion") (Identifier "Box")
                         ) [IntermediateTypeData]
                       }
                     )
                   ) (
                     NamedStructExprExpr (
                       NamedStructExpr {
-                        nseNameAccessChain = AliasedNameAccessChain (Identifier "IRConversion") (Identifier "Box"),
+                        nseNameAccessChain = AliasedNameAccessChain (Identifier "module_0xab_irconversion") (
+                          Identifier "Box"
+                        ),
                         nseTypeArgs = [IntermediateTypeData],
                         nseFields = [
                           NamedStructExprField {
@@ -358,9 +375,7 @@
                             NameAccessChainExpr (LocalNameAccessChain (Identifier "s_i")),
                             IntermediateExprExpr (
                               IntermediateTypeWitnessExprExpr (
-                                IntermediateTypeWithnessC (
-                                  AliasedNameAccessChain (Identifier "IRConversion") (Identifier "Box")
-                                ) [
+                                IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "Box")) [
                                   IntermediateTypeWitnessIdent (Identifier "tw_coin_type")
                                 ]
                               )
@@ -381,9 +396,7 @@
                       NameAccessChainExpr (LocalNameAccessChain (Identifier "s_f")),
                       IntermediateExprExpr (
                         IntermediateTypeWitnessExprExpr (
-                          IntermediateTypeWithnessC (
-                            AliasedNameAccessChain (Identifier "IRConversion") (Identifier "Box")
-                          ) [
+                          IntermediateTypeWithnessC (LocalNameAccessChain (Identifier "Box")) [
                             IntermediateTypeWitnessIdent (Identifier "tw_coin_type")
                           ]
                         )

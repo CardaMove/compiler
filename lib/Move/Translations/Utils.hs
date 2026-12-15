@@ -30,6 +30,7 @@ module Move.Translations.Utils
     aptosFrameworkLibAddress,
     parenthesise,
     parenthesiseCompound,
+    stringifyAddress,
   )
 where
 
@@ -66,6 +67,14 @@ numericType = TypeConstructor (LocalNameAccessChain $ Identifier "u256") []
 parenthesise :: Expr -> Expr
 parenthesise expr@(CommaExpr [_]) = expr
 parenthesise expr = CommaExpr [expr]
+
+-- |
+-- Stringifies an address as used in generated names: a numerical address as written (e.g. `0xbe7`, or `42`), a named
+-- address as its name. Used for the module folders of the generated code and the IR root identifiers of the modules
+stringifyAddress :: Address -> String
+stringifyAddress (NumericalAddress (LiteralIntDec val)) = show val
+stringifyAddress (NumericalAddress (LiteralIntHex val)) = val
+stringifyAddress (NamedAddress (Identifier name)) = name
 
 -- |
 -- Wraps an expression in parentheses (`parenthesise`) if it is a binary operation, a negation or an `if`, whose

@@ -74,7 +74,7 @@ mslTranspiler files addrAssoc = do
   -- Scripts and modules: full qualification, library names, addresses, lowercasing, witnesses, imports
   step9PostProcessing <- tryIO "postProcessRootsMSL" $ forceRoots $ postProcessRootsMSL addrAssoc step8Implications
 
-  -- The scripts only, each converted into an `IRRoot` of the IR specification language
+  -- Every script and module, each converted into an `IRRoot` of the IR specification language
   _step10IR <- tryIO "convertSpecsToIR" $ evaluate $ forceShow $ convertSpecsToIR step9PostProcessing
 
   ioError $ userError "The MSL on-chain mode is not implemented yet: use `--onchain-mode move`"

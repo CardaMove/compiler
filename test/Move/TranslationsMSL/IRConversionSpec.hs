@@ -4,16 +4,18 @@ import Control.Exception (ErrorCall (ErrorCall), evaluate)
 import Control.Monad.State (evalState, runState)
 import Data.Generics.Uniplate.Data (universeBi)
 import Data.List (isPrefixOf)
+import qualified Data.Map as Map
 import IRSpecificationLang.IR_AST
 import Move.AST
 import Move.Lexer (scan)
-import Move.Loader.Loader (loadToml)
+import Move.Loader.Loader (AddrAssociations, loadToml)
 import Move.Parser (parse)
 import Move.Translations.Utils (annotateBindingsWithUUID)
 import Move.TranslationsMSL.IRConversion (convertSpecsToIR)
 import Move.TranslationsMSL.Implications (rewriteImplications)
 import Move.TranslationsMSL.MSLUtils (rewriteMSLBuiltinsAsIR)
 import Move.TranslationsMSL.PolymorphismMSL (translatePolymorphismInSpecs)
+import Move.TranslationsMSL.PostProcessingMSL (postProcessRootsMSL)
 import Move.TranslationsMSL.PreProcessingMSL (annotateSpecBlocks, stripMoveFunctions)
 import Move.TranslationsMSL.SpecInlining (inlineSpecSchemas)
 import Move.TranslationsMSL.TypeWitnessMSL (translateTParamsInSpecs)
@@ -24,18 +26,31 @@ import Test.Hspec
 parseFixture :: Int -> IO Root
 parseFixture n = parse . scan <$> readFile ("test/Move/TranslationsMSL/files/IRConversionSpec_" ++ show n ++ ".move")
 
+-- | The address table of the fixtures: a hex address and a decimal one
+fixtureAddresses :: AddrAssociations
+fixtureAddresses = Map.fromList [(Identifier "NamedAddr", LiteralIntHex "0xAB"), (Identifier "OtherAddr", LiteralIntDec 42)]
+
 -- |
--- Runs the MSL passes preceding `convertSpecsToIR` (as `mslTranspiler` does), up to `rewriteImplications`
-runUpToImplications :: [Root] -> [Root]
-runUpToImplications roots =
+-- Runs the MSL passes preceding `convertSpecsToIR` (as `mslTranspiler` does), up to `postProcessRootsMSL`, with the
+-- given address table
+runUpToPostProcessingWith :: AddrAssociations -> [Root] -> [Root]
+runUpToPostProcessingWith addrAssoc roots =
   let (annotated, uuid) = runState (mapM annotateBindingsWithUUID $ inlineSpecSchemas $ stripMoveFunctions $ map annotateSpecBlocks roots) 0
-   in rewriteImplications $ translatePolymorphismInSpecs $ rewriteMSLBuiltinsAsIR $ evalState (translateTParamsInSpecs annotated) uuid
+   in postProcessRootsMSL addrAssoc $ rewriteImplications $ translatePolymorphismInSpecs $ rewriteMSLBuiltinsAsIR $ evalState (translateTParamsInSpecs annotated) uuid
+
+-- | `runUpToPostProcessingWith` with the address table of the fixtures
+runUpToPostProcessing :: [Root] -> [Root]
+runUpToPostProcessing = runUpToPostProcessingWith fixtureAddresses
+
+-- | Converts the given sources, after the preceding passes
+convertSources :: [String] -> [IRRoot]
+convertSources = convertSpecsToIR . runUpToPostProcessing . map (parse . scan)
 
 -- |
 -- Runs the MSL passes up to `convertSpecsToIR` on the given sources, and fully evaluates the result,
 -- so that the errors of the pass surface
 runOnSources :: [String] -> IO Int
-runOnSources sources = evaluate $ length $ show $ convertSpecsToIR $ runUpToImplications $ map (parse . scan) sources
+runOnSources sources = evaluate $ length $ show $ convertSources sources
 
 -- |
 -- Checks that the given error is an `ErrorCall` whose message starts with the given prefix
@@ -44,41 +59,105 @@ errorStartingWith prefix (ErrorCall msg) = prefix `isPrefixOf` msg
 
 testConvertSpecsToIR :: Spec
 testConvertSpecsToIR = describe "Tests the function `convertSpecsToIR`" $ do
-  it "Converts the spec block of a script, compiling its expressions with the IR states, and skips the modules" $ do
+  it "Converts a module (structs, no spec) and the spec block of a script, compiling its expressions with the IR states" $ do
     moduleRoot <- parseFixture 0
     scriptRoot <- parseFixture 1
     expectedStr <- readFile "test/Move/TranslationsMSL/files/IRConversionSpec_2.txt"
 
-    -- The module comes first and gives no `IRRoot`. In `spec deposit`: `let` with (s_i, s_i), `let post` with
+    -- The module comes first: `module_0xab_irconversion`, its two structs, its spec skipped. The script `script_0`
+    -- imports it (its names written `module_0xab_irconversion.Counter`, in casts and struct literals too), with
+    -- `module_utils_signer_utils` (`address_of_IR`) among its imports. In `spec deposit`: `let` with (s_i, s_i), `let post` with
     -- (s_i, s_f); each `aborts_if` negated with (s_i, s_i), parenthesised if compound; `ensures` with (s_i, s_f),
     -- `old` replacing s_f by s_i and parenthesised if compound (also nested, and in the `publish` desugaring);
     -- `global` / `exists` as `global_IR(s, tw_coin_type, addr)` / `exists_IR(..)`, the downcast of `global` kept;
     -- `modifies` dropped
-    convertSpecsToIR (runUpToImplications [moduleRoot, scriptRoot]) `shouldBe` read expectedStr
+    convertSpecsToIR (runUpToPostProcessing [moduleRoot, scriptRoot]) `shouldBe` read expectedStr
 
-  it "Converts no module, so a project of modules only gives no IR root" $ do
-    moduleRoot <- parseFixture 0
-    convertSpecsToIR (runUpToImplications [moduleRoot]) `shouldBe` []
-
-  it "Names the IR roots script_<i>, counting the scripts only from 0, with no import and no struct yet" $ do
+  it "Converts every script and module in input order, naming the scripts script_<i> (scripts only, from 0)" $ do
     let moduleStr = "module NamedAddr::M { struct R has key { v: u64 } }"
+        otherStr = "module OtherAddr::Other { struct T has key { v: u64 } }"
         script = "script { fun f() { abort 0 } spec f { ensures true; } }"
-        irRoots = convertSpecsToIR $ runUpToImplications $ map (parse . scan) [script, moduleStr, script, script]
-    map irRootIdentifier irRoots `shouldBe` map Identifier ["script_0", "script_1", "script_2"]
-    map irRootImports irRoots `shouldBe` [[], [], []]
-    map irRootNamedStructs irRoots `shouldBe` [[], [], []]
+        irRoots = convertSources [script, moduleStr, script, otherStr, script]
+    map irRootIdentifier irRoots `shouldBe` map Identifier ["script_0", "module_0xab_m", "script_1", "module_42_other", "script_2"]
+    map (length . irRootSpecifications) irRoots `shouldBe` [1, 0, 1, 0, 1]
+    map (map irNamedStructIdentifier . irRootNamedStructs) irRoots `shouldBe` [[], [Identifier "R"], [], [Identifier "T"], []]
+
+  it "Imports the modules of the project and of the library alike, as module_<address>_<module>" $ do
+    let libStr = "module NamedAddr::Lib { struct S has key, store { v: u64 } }"
+        mainStr =
+          "module OtherAddr::Main { use NamedAddr::Lib::{S}; use aptos_framework::coin::{Coin}; use aptos_framework::timestamp; "
+            ++ "struct Own has key { s: S, c: Coin<u64> } fun f(a: address) { abort 0 } "
+            ++ "spec f { ensures exists<timestamp::CurrentTimeMicroseconds>(@aptos_framework); } }"
+        irRoots = convertSources [libStr, mainStr]
+    map irRootIdentifier irRoots `shouldBe` map Identifier ["module_0xab_lib", "module_42_main"]
+    -- Named library addresses keep their name; the timestamp module is imported by the (skipped) spec only through
+    -- its qualified chain, so post processing still imports it
+    map irRootImports irRoots `shouldBe` [[], map Identifier ["module_aptos_framework_timestamp", "module_utils_coin_utils", "module_0xab_lib"]]
+
+  it "Writes the names of other roots as module_<address>_<module>.x, in expressions and types; local names and witnesses unchanged" $ do
+    let libStr = "module NamedAddr::Lib { struct S<T> has key, store { v: T } struct P has key { p: u64 } }"
+        mainStr =
+          "module OtherAddr::Main { use NamedAddr::Lib::{Self, S}; struct Own has key { s: S<u64>, o: Lib::P } "
+            ++ "struct Wrap has key { w: Own } }"
+        scriptStr =
+          "script { use NamedAddr::Lib; use OtherAddr::Main; fun g<CoinType>(a: address) { abort 0 } "
+            ++ "spec g { ensures global<Lib::S<CoinType>>(a).v == global<Main::Own>(a).s.v; "
+            ++ "ensures global<Main::Own>(a) == Main::Own { s: Lib::S<u64> { v: 0 }, o: Lib::P { p: 1 } }; } }"
+        irRoots = convertSources [libStr, mainStr, scriptStr]
+        lib = Identifier "module_0xab_lib"
+        main = Identifier "module_42_main"
+        structTy root ident args = TypeConstructor (AliasedNameAccessChain root (Identifier ident)) args
+        u64 = TypeConstructor (LocalNameAccessChain (Identifier "u64")) []
+    -- Struct field types: a name of another root qualified, a name of the own module local
+    map irRootNamedStructs (drop 1 $ take 2 irRoots)
+      `shouldBe` [ [ IRNamedStruct (Identifier "Own") [] [NamedField (Identifier "s") (structTy lib "S" [u64]), NamedField (Identifier "o") (structTy lib "P" [])],
+                     IRNamedStruct (Identifier "Wrap") [] [NamedField (Identifier "w") (TypeConstructor (LocalNameAccessChain (Identifier "Own")) [])]
+                   ]
+                 ]
+    let script = irRoots !! 2
+        chains = universeBi script :: [NameAccessChain]
+    -- In the order of the module imports of post processing (sorted: the decimal address first)
+    irRootImports script `shouldBe` [main, lib]
+    -- No qualified chain is left; the casts, struct literals and their types name the roots
+    [nac | nac@UnaliasedNameAccessChain {} <- chains] `shouldBe` []
+    [t | t@(TypeConstructor (AliasedNameAccessChain r (Identifier "S")) _) <- universeBi script, r == lib] `shouldSatisfy` (not . null)
+    [nac | nac@(AliasedNameAccessChain r (Identifier "Own")) <- chains, r == main] `shouldSatisfy` (not . null)
+    [nac | nac@(AliasedNameAccessChain r (Identifier "P")) <- chains, r == lib] `shouldSatisfy` (not . null)
+    -- The witnesses keep the bare struct names
+    [nac | IntermediateTypeWithnessC nac _ <- universeBi script] `shouldSatisfy` all isLocal
+    [ident | IntermediateTypeWithnessC (LocalNameAccessChain ident) _ <- universeBi script] `shouldSatisfy` (\is -> Identifier "S" `elem` is && Identifier "Own" `elem` is)
+
+  it "Converts named and positional structs in the order of the module, without phantom flags and abilities" $ do
+    -- The struct type parameters were renamed `tw_<snake>` by the type witness pass
+    let moduleStr =
+          "module NamedAddr::M { use OtherAddr::Other::{T}; struct A<phantom C, V: store> has key, store { x: V, y: u64 } "
+            ++ "struct B<phantom C>(u64, T, A<C, u64>) has copy, drop; struct D has key { d: B<u64> } struct E(bool); }"
+        otherStr = "module OtherAddr::Other { struct T has store { v: u64 } }"
+        irRoots = convertSources [otherStr, moduleStr]
+        tyLocal ident args = TypeConstructor (LocalNameAccessChain (Identifier ident)) args
+        u64 = tyLocal "u64" []
+    map irRootNamedStructs (drop 1 irRoots)
+      `shouldBe` [ [ IRNamedStruct (Identifier "A") [Identifier "tw_c", Identifier "tw_v"] [NamedField (Identifier "x") (tyLocal "tw_v" []), NamedField (Identifier "y") u64],
+                     IRNamedStruct (Identifier "D") [] [NamedField (Identifier "d") (tyLocal "B" [u64])]
+                   ]
+                 ]
+    map irRootPositionalStructs (drop 1 irRoots)
+      `shouldBe` [ [ IRPositionalStruct (Identifier "B") [Identifier "tw_c"] [u64, TypeConstructor (AliasedNameAccessChain (Identifier "module_42_other") (Identifier "T")) [], tyLocal "A" [tyLocal "tw_c" [], u64]],
+                     IRPositionalStruct (Identifier "E") [] [tyLocal "bool" []]
+                   ]
+                 ]
 
   it "Keeps the lets in the order of the spec block, and the scripts in the order of the input" $ do
     let first = "script { fun first(a: u64) { abort 0 } spec first { let x = a; ensures x == a; let post y = x; let z = y; } }"
         second = "script { fun second() { abort 0 } spec second { ensures true; } }"
-        irRoots = convertSpecsToIR $ runUpToImplications $ map (parse . scan) [first, second]
+        irRoots = convertSpecsToIR $ runUpToPostProcessing $ map (parse . scan) [first, second]
     map (map specIRIdentifier . irRootSpecifications) irRoots `shouldBe` [[Identifier "first"], [Identifier "second"]]
     map specIRLetIdentifier (concatMap specIRLets $ concatMap irRootSpecifications irRoots) `shouldBe` map Identifier ["x", "y", "z"]
 
   it "Takes the type parameters from the target function, renamed, in order, without phantom flags and abilities" $ do
     let moduleStr = "module NamedAddr::M { struct R<phantom T> has key { v: u64 } }"
         scriptStr = "script { use NamedAddr::M; fun f<T: key + store, phantom CoinType>(a: address) { abort 0 } spec f { ensures exists<M::R<CoinType>>(a); } }"
-        specs = concatMap irRootSpecifications $ convertSpecsToIR $ runUpToImplications $ map (parse . scan) [moduleStr, scriptStr]
+        specs = concatMap irRootSpecifications $ convertSpecsToIR $ runUpToPostProcessing $ map (parse . scan) [moduleStr, scriptStr]
         typeParams = map Identifier ["tw_t", "tw_coin_type"]
     map specIRTypeParams specs `shouldBe` [typeParams]
     -- Each type parameter has its witness parameter, appended after the function parameters in the same order
@@ -88,7 +167,7 @@ testConvertSpecsToIR = describe "Tests the function `convertSpecsToIR`" $ do
                  ]
 
   it "Gives no type parameters to the spec of a non-generic function" $ do
-    let specs = concatMap irRootSpecifications $ convertSpecsToIR $ runUpToImplications [parse $ scan "script { fun f(a: u64) { abort 0 } spec f { ensures a == a; } }"]
+    let specs = concatMap irRootSpecifications $ convertSpecsToIR $ runUpToPostProcessing [parse $ scan "script { fun f(a: u64) { abort 0 } spec f { ensures a == a; } }"]
     map specIRTypeParams specs `shouldBe` [[]]
 
   it "Throws an error on a parameter named as a reserved state" $ do
@@ -137,12 +216,12 @@ testConvertSpecsToIR = describe "Tests the function `convertSpecsToIR`" $ do
   it "Accepts a struct field named `result`, which is not a variable" $ do
     let moduleStr = "module NamedAddr::M { struct R has key { result: u64 } }"
         scriptStr = "script { use NamedAddr::M; fun f(a: address) { abort 0 } spec f { ensures global<M::R>(a).result == 0; } }"
-        irRoots = convertSpecsToIR $ runUpToImplications $ map (parse . scan) [moduleStr, scriptStr]
-    map (map specIRIdentifier . irRootSpecifications) irRoots `shouldBe` [[Identifier "f"]]
+        irRoots = convertSpecsToIR $ runUpToPostProcessing $ map (parse . scan) [moduleStr, scriptStr]
+    map (map specIRIdentifier . irRootSpecifications) irRoots `shouldBe` [[], [Identifier "f"]]
 
-  it "Does not check the spec blocks of the modules, which may read `result`" $ do
+  it "Skips the spec blocks of the modules, which may read `result`" $ do
     let moduleStr = "module NamedAddr::M { fun g(a: u64): u64 { abort 0 } spec g { ensures result == a; } }"
-    convertSpecsToIR (runUpToImplications [parse $ scan moduleStr]) `shouldBe` []
+    map irRootSpecifications (convertSpecsToIR (runUpToPostProcessing [parse $ scan moduleStr])) `shouldBe` [[]]
 
   it "Throws an error on a read of a reserved state name not bound by the spec" $ do
     runOnSources ["script { fun f(a: u64) { abort 0 } spec f { ensures s_f == a; } }"]
@@ -157,10 +236,10 @@ testConvertSpecsToIR = describe "Tests the function `convertSpecsToIR`" $ do
     evaluate (length $ show $ convertSpecsToIR roots)
       `shouldThrow` errorStartingWith "Unsupported member of the spec block of Identifier \"f\" found by `convertSpecsToIR`: SpecBlockMemberInclude"
 
-  it "Converts the four scripts of the Bet project, leaving no MSL node in them" $ do
-    (sourceFiles, _) <- loadToml "test/Bet/Move.toml"
+  it "Converts the two modules and the four scripts of the Bet project, leaving no MSL node and no qualified chain" $ do
+    (sourceFiles, addrAssoc) <- loadToml "test/Bet/Move.toml"
 
-    let beforeIR = runUpToImplications $ map snd sourceFiles
+    let beforeIR = runUpToPostProcessingWith addrAssoc $ map snd sourceFiles
         irRoots = convertSpecsToIR beforeIR
         specs = concatMap irRootSpecifications irRoots
         scriptSpecBlocks = [b | RScript script <- beforeIR, b@SpecBlock {} <- universeBi script]
@@ -173,7 +252,21 @@ testConvertSpecsToIR = describe "Tests the function `convertSpecsToIR`" $ do
         calledNames = [i | PositionalStructExprOrFunctionCall {pseofcNameAccessChain = LocalNameAccessChain i} <- universeBi specs]
         stateParameter name = IRSpecificationParameter (Identifier name, IntermediateTypeState)
 
-    length irRoots `shouldBe` 4
+    let isScript (RScript _) = True
+        isScript _ = False
+        betRoot = Identifier "module_0xbe7_bet"
+        scriptRoots = [r | (r, (_, root)) <- zip irRoots sourceFiles, isScript root]
+    length irRoots `shouldBe` 6
+    length scriptRoots `shouldBe` 4
+    -- In the input order; the modules give no specification
+    map irRootIdentifier irRoots `shouldMatchList` map Identifier ["module_0xbe7_bet", "module_0xc0_coinproxy", "script_0", "script_1", "script_2", "script_3"]
+    [irRootIdentifier r | r <- irRoots, not (null $ irRootNamedStructs r)] `shouldMatchList` [betRoot]
+    [map irNamedStructIdentifier (irRootNamedStructs r) | r <- irRoots, irRootIdentifier r == betRoot] `shouldSatisfy` all (\ss -> Identifier "Round" `elem` ss && Identifier "Bet" `elem` ss)
+    concatMap irRootSpecifications [r | r <- irRoots, r `notElem` scriptRoots] `shouldBe` []
+    -- Every script imports the Bet root, and the library modules the same way
+    map irRootImports scriptRoots `shouldSatisfy` all (betRoot `elem`)
+    concatMap irRootImports scriptRoots `shouldSatisfy` (Identifier "module_utils_coin_utils" `elem`)
+    [nac | nac@UnaliasedNameAccessChain {} <- universeBi irRoots] `shouldBe` []
     map specIRIdentifier specs `shouldMatchList` map Identifier ["init_round", "join_round", "timeout_round", "win_round"]
     map specIRTypeParams specs `shouldBe` replicate 4 [Identifier "tw_coin_type"]
     map specIRStateIdentifiers specs `shouldBe` replicate 4 (stateParameter "s_i", stateParameter "s_f")
@@ -181,6 +274,11 @@ testConvertSpecsToIR = describe "Tests the function `convertSpecsToIR`" $ do
     filter isMslNode (universeBi specs) `shouldBe` []
     Identifier "global_IR" `elem` calledNames `shouldBe` True
     Identifier "exists_IR" `elem` calledNames `shouldBe` True
+
+  where
+    -- Checks if a chain is a local name
+    isLocal (LocalNameAccessChain _) = True
+    isLocal _ = False
 
 spec :: Spec
 spec = testConvertSpecsToIR

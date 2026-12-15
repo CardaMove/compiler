@@ -10,7 +10,8 @@ import Control.Monad (when, zipWithM_)
 import Control.Monad.State (State, evalState)
 import Data.List (find)
 import Data.Text (unpack)
-import Move.AST (Address (NamedAddress, NumericalAddress), Identifier (Identifier), Module (Module, moduleAddress, moduleIdentifier), Numerical (LiteralIntDec, LiteralIntHex), Root (RModule, RScript))
+import Move.AST (Identifier (Identifier), Module (Module, moduleAddress, moduleIdentifier), Root (RModule, RScript))
+import Move.Translations.Utils (stringifyAddress)
 import Move.Loader.Loader (loadToml)
 import Move.Transpiler (moveTranspiler, mslTranspiler, offchainTranspiler)
 import Options.Applicative (Parser, ParserInfo, ReadM, argument, eitherReader, execParser, flag', fullDesc, help, helper, info, long, metavar, option, progDesc, showDefaultWith, str, value)
@@ -195,10 +196,7 @@ buildOutFilePath :: FilePath -> Root -> FilePath -> FilePath -> String -> [Scrip
 -- where the address is resolved if a named address
 buildOutFilePath _filePath (RModule Module {moduleAddress, moduleIdentifier = Identifier identStr}) modulesDir _scriptsDir ext _scriptsMeta = do
   let folderName =
-        "module_" ++ case moduleAddress of
-          NumericalAddress (LiteralIntDec val) -> show val
-          NumericalAddress (LiteralIntHex val) -> val
-          NamedAddress (Identifier addressName) -> addressName
+        "module_" ++ stringifyAddress moduleAddress
   return $ modulesDir </> folderName </> identStr <.> ext
 -- Scripts are written using the original Move script's base name
 buildOutFilePath filePath (RScript _) _modulesDir scriptsDir ext scriptsMeta = do
