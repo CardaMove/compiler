@@ -5,7 +5,7 @@ import Data.List (find, mapAccumL)
 import Data.Maybe (mapMaybe)
 import IRSpecificationLang.IR_AST
 import Move.AST
-import Move.Translations.Utils (parenthesiseCompound, stringifyAddress)
+import Move.Translations.Utils (aptosFrameworkLibAddress, parenthesiseCompound, stringifyAddress)
 
 -- |
 -- MSL pass (doc/msl.md, step 6) converting the roots into the IR specification language (`IR_AST`), the last pass
@@ -86,10 +86,17 @@ reservedIdentifiers :: [Identifier]
 reservedIdentifiers = [initialStateIdentifier, finalStateIdentifier, Identifier "result"]
 
 -- |
--- The names of the IR state primitives (`global_IR`, `exists_IR`), called with the state, the type witness and the
--- address, in this order (D10 of the PhD notes)
+-- The names of the IR state primitives (`global_IR`, `exists_IR`), called with the address, the type witness and the
+-- state, in this order (user, 2026-12-15; D10 of the PhD notes has the state first)
 stateCallIdentifiers :: (Identifier, Identifier)
 stateCallIdentifiers = (Identifier "global_IR", Identifier "exists_IR")
+
+-- |
+-- The callee of `aptos_framework::timestamp::spec_now_seconds`, as rewritten by `convertRoot`: the only library
+-- function given a state argument, since it reads the global state (user, 2026-12-15)
+specNowSecondsCallee :: NameAccessChain
+specNowSecondsCallee =
+  AliasedNameAccessChain (moduleRootIdentifier aptosFrameworkLibAddress (Identifier "timestamp")) (Identifier "spec_now_seconds")
 
 -- |
 -- Converts a function spec block into an `IRSpecification`:
@@ -166,23 +173,34 @@ convertCondition SpecCondition {specConditionKind, specConditionExpr} = case spe
 --
 -- * `old(e)` (`IntermediateMSLOld`) becomes `⟦e⟧(s1, s1)`, parenthesised by `parenthesiseCompound`, since `old`
 --   delimited it; its type is dropped;
--- * `global<T>(a, tw)` (`IntermediateMSLGlobal`) becomes `global_IR(s2, tw, ⟦a⟧(s1, s2))`, and `exists` likewise
+-- * `global<T>(a, tw)` (`IntermediateMSLGlobal`) becomes `global_IR(⟦a⟧(s1, s2), tw, s2)`, and `exists` likewise
 --   `exists_IR`; `T` is dropped (the cast `as_data(..) as T` of the polymorphism pass stays around the call);
+-- * `spec_now_seconds()` of `aptos_framework::timestamp` (`specNowSecondsCallee`) becomes `spec_now_seconds(s2)`; no
+--   other function gets a state, not even one with the same name in another module;
 -- * every other expression is kept, with its sub-expressions compiled with the same states (`descend`)
 compileExpr :: (Identifier, Identifier) -> Expr -> Expr
 compileExpr (s1, _) (IntermediateExprExpr (IntermediateMSLOld e _)) = parenthesiseCompound $ compileExpr (s1, s1) e
 compileExpr states@(_, s2) (IntermediateExprExpr (IntermediateMSLGlobal address _ tw)) =
-  stateCall (fst stateCallIdentifiers) s2 tw (compileExpr states address)
+  stateCall (fst stateCallIdentifiers) (compileExpr states address) tw s2
 compileExpr states@(_, s2) (IntermediateExprExpr (IntermediateExists address _ tw)) =
-  stateCall (snd stateCallIdentifiers) s2 tw (compileExpr states address)
+  stateCall (snd stateCallIdentifiers) (compileExpr states address) tw s2
+compileExpr states@(_, s2) (PositionalStructExprOrFunctionCallExpr call@PositionalStructExprOrFunctionCall {pseofcNameAccessChain, pseofcFields})
+  | pseofcNameAccessChain == specNowSecondsCallee =
+      PositionalStructExprOrFunctionCallExpr call {pseofcFields = map (compileExpr states) pseofcFields ++ [stateArgument s2]}
 compileExpr states expr = descend (compileExpr states) expr
 
--- | Builds the call of an IR state primitive: `name(state, tw, address)`
-stateCall :: Identifier -> Identifier -> IntermediateTypeWitnessExpr -> Expr -> Expr
-stateCall name state tw address =
+-- | Builds the call of an IR state primitive: `name(address, tw, state)`
+stateCall :: Identifier -> Expr -> IntermediateTypeWitnessExpr -> Identifier -> Expr
+stateCall name address tw state =
   PositionalStructExprOrFunctionCallExpr
     PositionalStructExprOrFunctionCall
       { pseofcNameAccessChain = LocalNameAccessChain name,
         pseofcTypeArgs = [],
-        pseofcFields = [NameAccessChainExpr $ LocalNameAccessChain state, IntermediateExprExpr $ IntermediateTypeWitnessExprExpr tw, address]
+        pseofcFields = [address, IntermediateExprExpr $ IntermediateTypeWitnessExprExpr tw, stateArgument state]
       }
+
+-- |
+-- The argument passing a state to a call: the variable holding it (`s_i` or `s_f`), given its name. Shared by the
+-- state primitives and `spec_now_seconds`
+stateArgument :: Identifier -> Expr
+stateArgument = NameAccessChainExpr . LocalNameAccessChain

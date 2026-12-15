@@ -9,7 +9,8 @@
 --
 -- NOTE: for now the IR reuses `Expr`, `Type` and `Identifier` of the Move AST (`Move.AST`) instead of having its own
 -- expression and type syntax. The compiled expressions use only a subset of them: no `old`, `global` or `exists`
--- node is left, the state primitives being the plain calls `global_IR(s, tw, a)` and `exists_IR(s, tw, a)`
+-- node is left, the state primitives being the plain calls `global_IR(a, tw, s)` and `exists_IR(a, tw, s)`; a call of
+-- `aptos_framework::timestamp::spec_now_seconds`, which reads the state too, is `spec_now_seconds(s)`
 module IRSpecificationLang.IR_AST
   ( IRRoot (..),
     IRSpecification (..),

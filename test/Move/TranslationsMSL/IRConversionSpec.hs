@@ -2,7 +2,7 @@ module Move.TranslationsMSL.IRConversionSpec (spec) where
 
 import Control.Exception (ErrorCall (ErrorCall), evaluate)
 import Control.Monad.State (evalState, runState)
-import Data.Generics.Uniplate.Data (universeBi)
+import Data.Generics.Uniplate.Data (transformBi, universeBi)
 import Data.List (isPrefixOf)
 import qualified Data.Map as Map
 import IRSpecificationLang.IR_AST
@@ -10,7 +10,7 @@ import Move.AST
 import Move.Lexer (scan)
 import Move.Loader.Loader (AddrAssociations, loadToml)
 import Move.Parser (parse)
-import Move.Translations.Utils (annotateBindingsWithUUID)
+import Move.Translations.Utils (annotateBindingsWithUUID, aptosFrameworkLibAddress, utilsLibAddress)
 import Move.TranslationsMSL.IRConversion (convertSpecsToIR)
 import Move.TranslationsMSL.Implications (rewriteImplications)
 import Move.TranslationsMSL.MSLUtils (rewriteMSLBuiltinsAsIR)
@@ -69,7 +69,7 @@ testConvertSpecsToIR = describe "Tests the function `convertSpecsToIR`" $ do
     -- `module_utils_signer_utils` (`address_of_IR`) among its imports. In `spec deposit`: `let` with (s_i, s_i), `let post` with
     -- (s_i, s_f); each `aborts_if` negated with (s_i, s_i), parenthesised if compound; `ensures` with (s_i, s_f),
     -- `old` replacing s_f by s_i and parenthesised if compound (also nested, and in the `publish` desugaring);
-    -- `global` / `exists` as `global_IR(s, tw_coin_type, addr)` / `exists_IR(..)`, the downcast of `global` kept;
+    -- `global` / `exists` as `global_IR(addr, tw, s)` / `exists_IR(..)` (tw: witness of the struct), the downcast of `global` kept;
     -- `modifies` dropped
     convertSpecsToIR (runUpToPostProcessing [moduleRoot, scriptRoot]) `shouldBe` read expectedStr
 
@@ -145,6 +145,70 @@ testConvertSpecsToIR = describe "Tests the function `convertSpecsToIR`" $ do
       `shouldBe` [ [ IRPositionalStruct (Identifier "B") [Identifier "tw_c"] [u64, TypeConstructor (AliasedNameAccessChain (Identifier "module_42_other") (Identifier "T")) [], tyLocal "A" [tyLocal "tw_c" [], u64]],
                      IRPositionalStruct (Identifier "E") [] [tyLocal "bool" []]
                    ]
+                 ]
+
+  it "Calls global_IR and exists_IR with the address, the type witness and the state, also in a nested address" $ do
+    let moduleStr = "module NamedAddr::M { struct R has key { owner: address } struct Q has key { v: u64 } }"
+        scriptStr =
+          "script { use NamedAddr::M; fun f(a: address) { abort 0 } spec f { "
+            ++ "aborts_if exists<M::Q>(global<M::R>(a).owner); "
+            ++ "ensures exists<M::Q>(global<M::R>(a).owner); "
+            ++ "ensures global<M::R>(global<M::R>(a).owner) == global<M::R>(old(global<M::R>(a).owner)); } }"
+        owner e = DotOrIndexChainExpr $ DotAccess e (Identifier "owner")
+        -- `global_IR(address, R, state)`, under the downcast of the polymorphism pass
+        globalR address state =
+          CastingTerm $
+            Casting
+              (IntermediateExprExpr $ IntermediateAsData $ callExpr (local "global_IR") [address, witness "R", var state])
+              (TypeConstructor (AliasedNameAccessChain (Identifier "module_0xab_m") (Identifier "R")) [])
+        existsQ address state = callExpr (local "exists_IR") [address, witness "Q", var state]
+    conditionsOf (convertSources [moduleStr, scriptStr])
+      `shouldBe` [ UnaryOpExpr $ Negation $ existsQ (owner $ globalR (var "a") "s_i") "s_i",
+                   existsQ (owner $ globalR (var "a") "s_f") "s_f",
+                   -- `old` in the address changes the state of the address only
+                   BinaryOpExprExpr $ Eq (globalR (owner $ globalR (var "a") "s_f") "s_f") (globalR (owner $ globalR (var "a") "s_i") "s_f")
+                 ]
+
+  it "Gives spec_now_seconds the state of its position (aborts_if, ensures, let, let post, old)" $ do
+    let scriptStr =
+          "script { use aptos_framework::timestamp; fun f(t: u64) { abort 0 } spec f { "
+            ++ "let before = timestamp::spec_now_seconds(); let post after = timestamp::spec_now_seconds(); "
+            ++ "let post start = old(timestamp::spec_now_seconds()); "
+            ++ "aborts_if t >= timestamp::spec_now_seconds(); "
+            ++ "ensures t < timestamp::spec_now_seconds(); "
+            ++ "ensures old(timestamp::spec_now_seconds()) < timestamp::spec_now_seconds(); } }"
+        irRoots = convertSources [scriptStr]
+        now state = callExpr frameworkNow [var state]
+    [(i, e) | IRSpecificationLet i e _ <- universeBi irRoots]
+      `shouldBe` [(Identifier "before", now "s_i"), (Identifier "after", now "s_f"), (Identifier "start", now "s_i")]
+    conditionsOf irRoots
+      `shouldBe` [ UnaryOpExpr $ Negation $ CommaExpr [BinaryOpExprExpr $ Geq (var "t") (now "s_i")],
+                   BinaryOpExprExpr $ Lt (var "t") (now "s_f"),
+                   BinaryOpExprExpr $ Lt (now "s_i") (now "s_f")
+                 ]
+
+  it "Leaves unchanged a spec_now_seconds that is not the one of aptos_framework::timestamp, and address_of_IR" $ do
+    -- Built by hand: the functions of the project's modules are removed before the conversion, so the preceding
+    -- passes cannot resolve their calls. The callees are as left by post processing (qualified, or local)
+    let callees =
+          [ LocalNameAccessChain (Identifier "spec_now_seconds"),
+            UnaliasedNameAccessChain (NumericalAddress $ LiteralIntHex "0xab") (Identifier "timestamp") (Identifier "spec_now_seconds"),
+            UnaliasedNameAccessChain aptosFrameworkLibAddress (Identifier "other") (Identifier "spec_now_seconds"),
+            UnaliasedNameAccessChain utilsLibAddress (Identifier "signer_utils") (Identifier "address_of_IR"),
+            UnaliasedNameAccessChain aptosFrameworkLibAddress (Identifier "timestamp") (Identifier "spec_now_seconds")
+          ]
+        ensuresOf callee = SpecBlockMemberCondition $ SpecCondition {specConditionKind = SpecConditionEnsures, specConditionExpr = callExpr callee []}
+        -- Puts the calls in the spec block of an annotated script
+        withCalls b = b {specBlockMembers = map ensuresOf callees} :: SpecBlock
+        root = transformBi withCalls $ annotateSpecBlocks $ parse $ scan "script { fun f() { abort 0 } spec f { ensures true; } }"
+        aliased m i = AliasedNameAccessChain (Identifier m) (Identifier i)
+    conditionsOf (convertSpecsToIR [root])
+      `shouldBe` [ callExpr (local "spec_now_seconds") [],
+                   callExpr (aliased "module_0xab_timestamp" "spec_now_seconds") [],
+                   callExpr (aliased "module_aptos_framework_other" "spec_now_seconds") [],
+                   callExpr (aliased "module_utils_signer_utils" "address_of_IR") [],
+                   -- The framework one, as a control
+                   callExpr frameworkNow [var "s_f"]
                  ]
 
   it "Keeps the lets in the order of the spec block, and the scripts in the order of the input" $ do
@@ -275,10 +339,48 @@ testConvertSpecsToIR = describe "Tests the function `convertSpecsToIR`" $ do
     Identifier "global_IR" `elem` calledNames `shouldBe` True
     Identifier "exists_IR" `elem` calledNames `shouldBe` True
 
+  it "Gives every spec_now_seconds call of the Bet project its state: s_i in the aborts_if, s_f in the ensures" $ do
+    (sourceFiles, addrAssoc) <- loadToml "test/Bet/Move.toml"
+    let irRoots = convertSpecsToIR $ runUpToPostProcessingWith addrAssoc $ map snd sourceFiles
+        timeoutRound = [s | s@IRSpecification {specIRIdentifier = Identifier "timeout_round"} <- universeBi irRoots]
+        -- The arguments of every call of a function named `spec_now_seconds`, whatever its qualification
+        nowArguments e = [pseofcFields | PositionalStructExprOrFunctionCall {pseofcNameAccessChain, pseofcFields} <- universeBi e, Identifier "spec_now_seconds" `elem` universeBi pseofcNameAccessChain]
+        conditions = [c | IRSpecificationCondition c <- concatMap specIRConditions timeoutRound]
+        -- In timeout_round the calls are under a comparison: `>=` in the (negated) `aborts_if`, `<` in the `ensures`
+        (abortsIf, ensures) = ([c | c@(UnaryOpExpr (Negation _)) <- conditions], [c | c@(BinaryOpExprExpr (Lt _ _)) <- conditions])
+    length timeoutRound `shouldBe` 1
+    concatMap nowArguments abortsIf `shouldBe` [[var "s_i"]]
+    concatMap nowArguments ensures `shouldBe` [[var "s_f"]]
+    -- These two are all the calls of the project: none is left without a state
+    nowArguments irRoots `shouldMatchList` [[var "s_i"], [var "s_f"]]
+
   where
     -- Checks if a chain is a local name
     isLocal (LocalNameAccessChain _) = True
     isLocal _ = False
+
+    -- The conditions of all the specifications, in order, as plain expressions.
+    -- Used to compare them with hand-built ones
+    conditionsOf irRoots = [c | IRSpecificationCondition c <- concatMap specIRConditions $ concatMap irRootSpecifications irRoots]
+
+    -- A local name, and the expression reading the variable of that name.
+    -- `var` builds the states `s_i` / `s_f` too
+    local = LocalNameAccessChain . Identifier
+    var = NameAccessChainExpr . local
+
+    -- The type witness argument of a struct without type parameters, given its bare name.
+    -- It is the second argument of `global_IR` / `exists_IR`
+    witness ident = IntermediateExprExpr $ IntermediateTypeWitnessExprExpr $ IntermediateTypeWithnessC (local ident) []
+
+    -- The call of a function without type arguments, given its callee and its arguments.
+    -- Any chain is accepted as callee
+    callExpr callee args =
+      PositionalStructExprOrFunctionCallExpr
+        PositionalStructExprOrFunctionCall {pseofcNameAccessChain = callee, pseofcTypeArgs = [], pseofcFields = args}
+
+    -- The callee of the framework's `spec_now_seconds` in the IR.
+    -- Written out, to check the module identifier built by the conversion
+    frameworkNow = AliasedNameAccessChain (Identifier "module_aptos_framework_timestamp") (Identifier "spec_now_seconds")
 
 spec :: Spec
 spec = testConvertSpecsToIR
