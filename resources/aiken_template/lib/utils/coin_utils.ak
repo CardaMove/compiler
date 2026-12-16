@@ -3,6 +3,7 @@ use aiken/collection/list
 use aiken/primitive/bytearray
 use cardano/assets.{AssetName, PolicyId, Value}
 use utils/common_utils.{Addr, ProgramState, Str, TWitness, TypeWithnessC, Reference, CPS}
+use utils/ir_utils.{State}
 use utils/signer_utils.{Signer}
 use utils/reference_utils
 
@@ -11,9 +12,39 @@ pub type Coin<tw_coin_type> {
   value: Int,
 }
 
-const coin_address_prefix: Str = "__COIN__"
+/// Defined internally in Move, holds the balance of an account
+/// Real assets are mirrored in the state as resources of this type
+pub type CoinStore<tw_coin_type> {
+  coin: Coin<tw_coin_type>,
+}
+
+/// Start of the keys holding the balances: `CoinStore<coin_type>`
+const coin_store_prefix: Str = "CoinStore<"
 
 const lovelace_resource_type: TWitness = TypeWithnessC("lovelace", [])
+
+/// The type under which the balance of an account is stored
+fn internal_coin_store_type(coin_type: TWitness) -> TWitness {
+  TypeWithnessC("CoinStore", [coin_type])
+}
+
+/// Returns the balance of an account in the given state, zero if it has none
+/// For the compiled MSL specs, translation of `CoinProxy::spec_balance`
+pub fn spec_balance(
+  account_addr: Addr,
+  tw_coin_type: TWitness,
+  state: State,
+) -> Int {
+  let resource_type = internal_coin_store_type(tw_coin_type)
+
+  if ir_utils.exists_IR(account_addr, resource_type, state) {
+    expect CoinStore { coin }: CoinStore<Data> =
+      ir_utils.global_IR(account_addr, resource_type, state)
+    coin.value
+  } else {
+    0
+  }
+}
 
 /// Defined internally in Move, creates a coin from two coins of the same type
 /// Does never abort since Move already ensures that the CoinType(s) correspond
@@ -36,17 +67,10 @@ pub fn deposit(
 ) -> (Void, CPS) {
   let Coin { value: _ } = coin
   let type_addr =
-    common_utils.internal_concat_str(
-      [
-        coin_address_prefix,
-        common_utils.internal_map_type_to_str(
-          TypeWithnessC("Coin", [coin_type]),
-        ),
-      ],
-    )
+    common_utils.internal_map_type_to_str(internal_coin_store_type(coin_type))
 
   let (scopes, ProgramState(state_dict)) = cps
-  let coin_data: Data = coin
+  let coin_data: Data = CoinStore { coin }
 
   let state_dict = state_dict
     |> dict.insert_with(
@@ -63,10 +87,13 @@ pub fn deposit(
               right: new_value,
               // If the address already has some balance, add the coin value to it
               with: fn(_key: Addr, ex_coin_value: Data, new_coin_value: Data) {
-                expect Coin { value: value1 }: Coin<Data> = ex_coin_value
-                expect Coin { value: value2 }: Coin<Data> = new_coin_value
+                expect CoinStore { coin: Coin { value: value1 } }: CoinStore<Data> =
+                  ex_coin_value
+                expect CoinStore { coin: Coin { value: value2 } }: CoinStore<Data> =
+                  new_coin_value
 
-                let sum: Data = Coin{value: value1 + value2}
+                let sum: Data =
+                  CoinStore { coin: Coin { value: value1 + value2 } }
                 Some(sum)
               },
             ),
@@ -79,10 +106,14 @@ pub fn deposit(
 
 /// Updates the program state so to include all assets presents in the outputs
 /// The ouputs parameter should not have zero-valued assets
+/// Balances already in the state are discarded, so that they only come from the outputs: the state is read from
+/// a datum, where anyone can write a fake balance. Hence calling it twice does not accumulate
 pub fn add_assets_to_state(
   state: ProgramState,
   outputs: Dict<Addr, Value>,
 ) -> ProgramState {
+  let state = remove_assets_from_state(state)
+
   let state = outputs
     |> dict.foldr(
         state,
@@ -138,27 +169,24 @@ pub fn get_assets_from_state(state: ProgramState) -> Dict<Addr, Value> {
                 |> dict.foldr(
                     assets.zero,
                     fn(resource_type, val, acc_value) {
-                      if val is Coin<Data> {
-                        let Coin { value: coin_value } = val
+                      if val is CoinStore<Data> {
+                        let CoinStore { coin: Coin { value: coin_value } } = val
 
-                        // The second check is needed because should still be allowed to insert Coin structures in the state without considering them as assets
+                        // The key must be checked too, since another resource may have the same shape of a CoinStore
                         // FIXME: Not sure, but an additional check is still good
                         if bytearray.starts_with(
                           resource_type,
-                          coin_address_prefix,
+                          coin_store_prefix,
                         ) && coin_value > 0 {
-                          // Retrieve the Coin<coin_type>
+                          // Retrieve the CoinStore<coin_type>
                           let full_coin_type: TWitness =
                             resource_type
-                              |> bytearray.drop(
-                                  bytearray.length(coin_address_prefix),
-                                )
                               |> common_utils.internal_map_str_to_type()
                           // Add the current value to the accumulated value
                           let merged_value: Value =
                             when full_coin_type is {
                               TypeWithnessC(coin_constr, [coin_type]) ->
-                                if coin_constr == "Coin" {
+                                if coin_constr == "CoinStore" {
                                   // Retrieve the policy id and asset name from the single type argument
                                   when coin_type is {
                                     // Cannot pattern match on an existing value and guards are deprecatede, so I need to use an if
@@ -188,18 +216,13 @@ pub fn get_assets_from_state(state: ProgramState) -> Dict<Addr, Value> {
                                     // A coin cannot have more than one asset_name
                                     _ -> {
                                       trace resource_type
-                                        |> bytearray.drop(
-                                            bytearray.length(
-                                              coin_address_prefix,
-                                            ),
-                                          )
                                       trace coin_type
                                       fail @"Unexpected coin_type"
                                     }
                                   }
                                 } else {
                                   trace coin_constr
-                                  fail @"Coin constructor is not Coin"
+                                  fail @"Coin store constructor is not CoinStore"
                                 }
                               _ -> {
                                 trace full_coin_type
@@ -236,11 +259,11 @@ pub fn remove_assets_from_state(state: ProgramState) -> ProgramState {
             sub_dict
               |> dict.filter(
                   fn(resource_type: Str, val: Data) {
-                    if val is Coin<Data> {
+                    if val is CoinStore<Data> {
                       // See `get_assets_from_state`
                       if bytearray.starts_with(
                         resource_type,
-                        coin_address_prefix,
+                        coin_store_prefix,
                       ) {
                         False
                       } else {
@@ -285,19 +308,12 @@ pub fn withdraw(
   cps: CPS,
 ) -> (Coin<Data>, CPS) {
   let type_addr =
-    common_utils.internal_concat_str(
-      [
-        coin_address_prefix,
-        common_utils.internal_map_type_to_str(
-          TypeWithnessC("Coin", [tw_coin_type]),
-        ),
-      ],
-    )
+    common_utils.internal_map_type_to_str(internal_coin_store_type(tw_coin_type))
 
   let (signer_addr, cps) = signer_utils.address_of(signer, cps)
 
   let (scopes, ProgramState(state_dict)) = cps
-  expect existing_coin: Coin<Data> =
+  expect CoinStore { coin: existing_coin }: CoinStore<Data> =
     state_dict
       |> dict.get(signer_addr)
       |> common_utils.expect_some("No address to withdraw from")
@@ -318,7 +334,7 @@ pub fn withdraw(
                     if addr == signer_addr {
                       // Override the existing key for the coin
                       sub_dict
-                        |> dict.insert(type_addr, updated_coin)
+                        |> dict.insert(type_addr, CoinStore { coin: updated_coin })
                     } else {
                       sub_dict
                     }
@@ -336,4 +352,13 @@ pub fn value(
   cps: CPS
 ) -> (Int, CPS){
   (coin.value, cps)
+}
+
+/// Defined in the Move framework, returns the balance of an account, zero if it has none
+pub fn balance(
+  account_addr: Addr,
+  tw_coin_type: TWitness,
+  cps: CPS,
+) -> (Int, CPS) {
+  (spec_balance(account_addr, tw_coin_type, cps.2nd), cps)
 }

@@ -148,7 +148,8 @@ generateValidator scriptsMeta =
 
         let output_state: ProgramState = state_utils.get_tx_output_state(utxo, self)
 
-        let cps: CPS = ([], program_state)
+        // The entry point arguments that are references (signers) are stored in this initial scope
+        let cps: CPS = ([dict.empty], program_state)
 
         // 3- Calculate the current timestamp from the Tx validity range, if specified
         let cps = timestamp_utils.add_timestamp_to_cps(self, cps)
@@ -174,10 +175,11 @@ generateValidator scriptsMeta =
         let tx_output_assets = tx_output_assets
           |> dict.delete(contract_address)
 
-        // 2- Remove from the program state the intermediate values used to keep track of the assets
-        // Or from addresses that have no more state
+        // 2- Remove from the program state the intermediate values used to keep track of the assets and of the time,
+        // which are not in the output datum, and the addresses that have no more state
         let program_state = program_state
           |> coin_utils.remove_assets_from_state()
+          |> timestamp_utils.remove_timestamp_from_state()
           |> state_utils.purge_state()
 
         // 3- Make final comparisons

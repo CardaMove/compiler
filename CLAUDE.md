@@ -32,6 +32,7 @@ The docs are read by people and by future Claude sessions as the source of truth
 - `doc/offchain.md`: off-chain design and layout, plus its **Progress** table.
 - `doc/msl.md`: MSL compilation design, Bet divergences, approved deviations, plus its **Progress** table.
 - `doc/schema_inlining.md`: design of `inlineSpecSchemas` (MSL mode).
+- `doc/library-update.md`: record of the library update of 2026-12-16 (coins, time, specs), synced; its open points are in `doc/msl.md` (steps 7.1.1 and 7.2).
 - `doc/known-bugs.md`: confirmed bugs not fixed yet (add an entry when confirming one, remove it in the fixing change).
 - Doc comments in the code itself (Haddock `-- |` comments, JSDoc in `.ts` files).
 
@@ -58,7 +59,7 @@ Off-chain TypeScript side (needs Node.js + npm), from `resources/typescript_temp
 
 ```shell
 npm install
-npm test            # vendored TS library: 136 Vitest tests (43 ported unit tests + parity fixtures + stdlib)
+npm test            # vendored TS library: 190 Vitest tests (ported unit tests + parity fixtures + stdlib)
 npm run typecheck   # tsc over src/**, i.e. the library, its tests and (in ts_out/) the generated code
 ```
 

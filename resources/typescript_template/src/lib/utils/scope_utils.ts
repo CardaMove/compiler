@@ -2,7 +2,7 @@
 import { Integer, List } from "@meshsdk/core";
 import { Data, fail, str } from "../stdlib/data";
 import * as dict from "../stdlib/dict";
-import { CPS, Ident, fail_msg, internal_put_data } from "./common_utils";
+import { CPS, Ident, Scope, fail_msg, internal_put_data } from "./common_utils";
 
 /**
  * GET an identifier from the scopes.
@@ -51,24 +51,30 @@ export function post_scope(ident: Ident, expr: Data, [scopes, gs]: CPS): CPS {
 /**
  * PUT of an existing identifier on the scope
  * Translation for `IntermediatePutLocalState`
+ * Updates the binding that `get_scope` reads: the latest one, in the innermost scope holding the identifier.
+ * So a nested block can assign to a variable declared outside of it
+ * Throws an error if the identifier is not found
  */
 export function put_scope(ident: Ident, additional_fields: Integer[], expr: Data, [scopes, gs]: CPS): CPS {
+  return [internal_put_scopes(ident, additional_fields, expr, scopes), gs];
+}
+
+function internal_put_scopes(ident: Ident, additional_fields: Integer[], expr: Data, scopes: Scope[]): Scope[] {
   if (scopes.length === 0) {
-    return fail("Empty scopes");
+    return fail(fail_msg(str("Identifier not in scope when PUT-ting: "), ident));
   }
-  const [scope, ...rest] = scopes;
+  const [scope, ...outer_scopes] = scopes;
+  const bindings = dict.get(scope, ident);
+  if (bindings === undefined) {
+    return [scope, ...internal_put_scopes(ident, additional_fields, expr, outer_scopes)];
+  }
+  if (bindings.list.length === 0) {
+    return fail(fail_msg(str("PUT-ting uninitialized variable: "), ident));
+  }
+  const [bind, ...binds] = bindings.list;
   return [
-    [
-      dict.insert_with<List<Data>>(scope, ident, { list: [expr] }, (_, bindings) => {
-        if (bindings.list.length === 0) {
-          return fail(fail_msg(str("PUT-ting uninitialized variable: "), ident));
-        }
-        const [bind, ...binds] = bindings.list;
-        return { list: [internal_put_data(bind, additional_fields, expr), ...binds] };
-      }),
-      ...rest,
-    ],
-    gs,
+    dict.insert<List<Data>>(scope, ident, { list: [internal_put_data(bind, additional_fields, expr), ...binds] }),
+    ...outer_scopes,
   ];
 }
 

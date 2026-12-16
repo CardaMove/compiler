@@ -28,7 +28,7 @@ The port was written and tested in the sibling repository **rosetta-redo** (`../
 |---|---|
 | `stdlib/` | Emulation of the Aiken stdlib parts the library uses (`data`, `dict`, `assets`, `bytearray`, `list`, `interval`, `transaction`). Mesh provides the data *types*, constructors and CBOR, but not Aiken's *operations* on them, e.g. sorted dicts or byte-level slicing. |
 | `utils/<module>.ts` | One file per `lib/utils/<module>.ak`. Same snake_case function names, same `fail` messages, same quirks. |
-| `tests/` | The 43 Aiken unit tests ported to Vitest, plus the **parity fixtures**: CBOR produced by the real Aiken library (`fixtures.json`), which the TS code must reproduce byte for byte. |
+| `tests/` | The Aiken unit tests ported to Vitest, plus the **parity fixtures**: CBOR produced by the real Aiken library (`fixtures.json`), which the TS code must reproduce byte for byte. |
 
 Rules inherited from the port (details in rosetta-redo's `docs/typescript-port-plan.md`):
 
@@ -36,8 +36,7 @@ Rules inherited from the port (details in rosetta-redo's `docs/typescript-port-p
 - Values are Mesh JSON Plutus data. Aiken constructors are TS functions of the same name (`ProgramState(...)`, `Coin(...)`, `TypeWithnessC(...)`). Ints are built with `int(n)` and string literals with `str("...")`.
 - CBOR is always decoded with `fromCbor`, never with raw `deserializeDatum`.
 - Known bugs, reproduced on purpose, are listed in rosetta-redo's `docs/known-bugs.md`:
-  - local references (`make_ref` / `deref` / `put_deref`) use inconsistent scope numbering;
-  - asset ids containing certain bytes are corrupted in `__COIN__Coin<...>` keys;
+  - asset ids containing certain bytes are corrupted in `CoinStore<...>` keys;
   - Mesh `addrBech32ToPlutusDataObj` omits the `Inline` wrapper. Use `address_from_bech32` instead.
 
 ### Vendoring
@@ -127,8 +126,8 @@ The CLI generates both targets by default. `--onchain-only` / `--offchain-only` 
 
 These notes are inherited from rosetta-redo:
 
-- Off-chain datums must contain the coin entries that the validator flow adds (`__COIN__Coin<...>` keys from `add_assets_to_state`), not only the Move resources.
-- Compute the timestamp from the same validity range the transaction uses, e.g. with `tx_view_from_mesh_body`. The range must stay under 120 s.
+- Balances and time must **not** be in the output datum, only the Move resources. The validator adds them to the state itself (`CoinStore<...>` keys and `CurrentTimeMicroseconds`), and removes them before comparing it with the output datum, so an output datum holding them is rejected.
+- Compute the timestamp from the same validity range the transaction uses, e.g. with `tx_view_from_mesh_body`. **Always set a finite validity range**, with both bounds and less than 120 seconds apart, for every entry function (user, 2026-12-16): otherwise the state holds no time, and any access to it rejects the transaction. The bounds are in milliseconds, `now_seconds` and the deadlines in seconds.
 - Redeemers must be encoded exactly as `aiken_out/validators/main.ak` decodes them.
 - rosetta-redo's `aiken-redo/mesh/src/{bet.ts,common.ts}` are a hand-written end-to-end Bet run on a local Yaci DevKit. They are the starting point for the generated runner, but they use old helpers, not the ported library.
 
@@ -139,6 +138,6 @@ These notes are inherited from rosetta-redo:
 | 1 | Docs and instructions (this file, doc-sync rule, pipeline rule update) | Done |
 | 2 | Layout: rename the Aiken template, vendor the TS library, sync/check script | Done. Vendored from rosetta-redo `833e791`. The only change to the Aiken utils is that `coin_utils.ak` is now `aiken fmt`-formatted, so `aiken_out/` is otherwise byte-identical. |
 | 3 | `offchainTranspiler`, `TypeScriptGenerator` / `EntryPointGenerator` skeletons, CLI flags, `ts_out/` writer | Done (skeleton, see [What the skeleton generates today](#what-the-skeleton-generates-today)) |
-| 4 | Tests: generator golden files, Bet end-to-end through `alphaConvert`, TS library tests | Done: `test/TypeScript/TypeScriptGeneratorSpec.hs` (6 cases), `test/Move/TranspilerSpec.hs` (2 cases, Bet without specs: `test/BetNoSpec/`). The TS library passes 136/136 in `resources/typescript_template/`. The `ts_out/` generated from Bet type-checks. |
+| 4 | Tests: generator golden files, Bet end-to-end through `alphaConvert`, TS library tests | Done: `test/TypeScript/TypeScriptGeneratorSpec.hs` (6 cases), `test/Move/TranspilerSpec.hs` (2 cases, Bet without specs: `test/BetNoSpec/`). The TS library passes 190/190 in `resources/typescript_template/` (2026-12-16, rosetta-redo `da89ebc`). The `ts_out/` generated from Bet type-checks. |
 | 5 | Full AST → TypeScript mapping, plus Aiken ↔ TS parity tests on generated code | To be designed |
 | 6 | Mesh transaction building: entry points, datum/redeemer, Yaci runner | To be designed |

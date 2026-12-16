@@ -253,18 +253,19 @@ export function internal_deref_scope(ref: Reference, [scopes, _gs]: CPS): Data {
   }
   const [height, ident, binding_idx] = (variant as ScopeRef).fields[0].fields;
 
-  const scope = list.at(scopes, BigInt(scopes.length) - toBigInt(height));
+  // Both lists have the latest element first, while `ScopePtr` counts from the oldest one
+  const scope = list.at(scopes, BigInt(scopes.length) - 1n - toBigInt(height));
   if (scope === undefined) {
-    return expect_fail("Some(scope) = list.at(scopes, list.length(scopes) - height)");
+    return expect_fail("Some(scope) = list.at(scopes, list.length(scopes) - 1 - height)");
   }
 
   const bindings = dict.get(scope, ident);
   if (bindings === undefined) {
     return expect_fail("Some(bindings) = dict.get(scope, ident)");
   }
-  const val = list.at(bindings.list, BigInt(bindings.list.length) - toBigInt(binding_idx));
+  const val = list.at(bindings.list, BigInt(bindings.list.length) - 1n - toBigInt(binding_idx));
   if (val === undefined) {
-    return expect_fail("Some(val) = list.at(bindings, list.length(bindings) - binding_idx)");
+    return expect_fail("Some(val) = list.at(bindings, list.length(bindings) - 1 - binding_idx)");
   }
 
   return internal_get_data(val, fields.list);

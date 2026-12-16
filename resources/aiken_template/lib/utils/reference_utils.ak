@@ -11,6 +11,7 @@ use utils/common_utils.{
 use utils/global_storage_utils
 
 /// Searches for an identifer in the scope and returns a pointer to it
+/// See `ScopePtr` for how the scopes and the bindings are numbered
 fn internal_scope_ptr(ident: Ident, scopes: List<Scope>) -> ScopePtr {
   when scopes is {
     [] ->
@@ -26,7 +27,8 @@ fn internal_scope_ptr(ident: Ident, scopes: List<Scope>) -> ScopePtr {
             ident,
           )
         Some(bindings) ->
-          ScopePtr(list.length(scopes) - 1, ident, list.length(bindings) - 1)
+          // `scopes` is the tail here, so its length is the number of scopes below this one
+          ScopePtr(list.length(scopes), ident, list.length(bindings) - 1)
         None -> internal_scope_ptr(ident, scopes)
       }
   }

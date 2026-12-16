@@ -18,12 +18,14 @@ import {
 } from "./common_utils";
 import { internal_get_global_storage, internal_move_to } from "./global_storage_utils";
 
-/** Searches for an identifer in the scope and returns a pointer to it */
+/**
+ * Searches for an identifer in the scope and returns a pointer to it
+ * See `ScopePtr` for how the scopes and the bindings are numbered
+ */
 function internal_scope_ptr(ident: Ident, scopes: Scope[]): ScopePtr {
   if (scopes.length === 0) {
     return fail(fail_msg(str("Identifier not in scope when creating ptr: "), ident));
   }
-  // Like in Aiken, `scopes` below is the *tail* of the list
   const [scope, ...rest] = scopes;
   const bindings = dict.get(scope, ident);
   if (bindings === undefined) {
@@ -32,7 +34,8 @@ function internal_scope_ptr(ident: Ident, scopes: Scope[]): ScopePtr {
   if (bindings.list.length === 0) {
     return fail(fail_msg(str("Accessing uninitialized variable when creating ptr: "), ident));
   }
-  return ScopePtr(int(rest.length - 1), ident, int(bindings.list.length - 1));
+  // The length of the tail is the number of scopes below this one
+  return ScopePtr(int(rest.length), ident, int(bindings.list.length - 1));
 }
 
 /** Extends a reference with additional field indices, reinterpreting it as a reference to a nested field of type `B` */

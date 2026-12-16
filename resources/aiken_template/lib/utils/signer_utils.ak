@@ -19,6 +19,11 @@ pub fn internal_address_of_unref(signer: Signer) -> Addr {
   address
 }
 
+/// Same as `address_of`, for the compiled MSL specs: they have neither references nor `CPS`
+pub fn address_of_IR(signer: Signer) -> Addr {
+  internal_address_of_unref(signer)
+}
+
 /// Returns the signer of a transaction
 pub fn get_tx_signer(tx: Transaction) -> Signer {
   expect Some(signer_addr) = list.at(tx.extra_signatories, 0)

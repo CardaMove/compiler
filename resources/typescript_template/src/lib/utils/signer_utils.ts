@@ -33,6 +33,11 @@ export function internal_address_of_unref(signer: Signer): Addr {
   return address;
 }
 
+/** Same as `address_of`, for the compiled MSL specs: they have neither references nor `CPS` */
+export function address_of_IR(signer: Signer): Addr {
+  return internal_address_of_unref(signer);
+}
+
 /** Returns the signer of a transaction */
 export function get_tx_signer(tx: TxView): Signer {
   const signer_addr = list.at(tx.extra_signatories, 0);

@@ -238,10 +238,12 @@ pub fn internal_deref_scope(ref: Reference<a>, (scopes, gs): CPS) -> Data {
   let (variant, fields) = ref
   expect ScopeRef{resource: ScopePtr(height, ident, binding_idx)} = variant
 
-  expect Some(scope) = list.at(scopes, list.length(scopes) - height)
+  // Both lists have the latest element first, while `ScopePtr` counts from the oldest one
+  expect Some(scope) = list.at(scopes, list.length(scopes) - 1 - height)
 
   expect Some(bindings) = dict.get(scope, ident)
-  expect Some(val) = list.at(bindings, list.length(bindings) - binding_idx)
+  expect Some(val) =
+    list.at(bindings, list.length(bindings) - 1 - binding_idx)
 
   internal_get_data(val, fields)
 }

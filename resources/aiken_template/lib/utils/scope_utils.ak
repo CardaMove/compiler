@@ -53,47 +53,53 @@ pub fn post_scope(ident: Ident, expr: Data, (scopes, gs): CPS) -> CPS {
 
 /// PUT of an existing identifier on the scope
 /// Translation for `IntermediatePutLocalState`
+/// Updates the binding that `get_scope` reads: the latest one, in the innermost scope holding the identifier.
+/// So a nested block can assign to a variable declared outside of it
+/// Throws an error if the identifier is not found
 pub fn put_scope(
   ident: Ident,
   additional_fields: List<Int>,
   expr: Data,
   (scopes, gs): CPS,
 ) -> CPS {
-  (
-    when scopes is {
-      [] -> fail @"Empty scopes"
-      [scope, ..scopes] ->
-        [
-          dict.insert_with(
+  (internal_put_scopes(ident, additional_fields, expr, scopes), gs)
+}
+
+fn internal_put_scopes(
+  ident: Ident,
+  additional_fields: List<Int>,
+  expr: Data,
+  scopes: List<Scope>,
+) -> List<Scope> {
+  when scopes is {
+    [] ->
+      fail common_utils.fail_msg(
+        "Identifier not in scope when PUT-ting: ",
+        ident,
+      )
+    [scope, ..outer_scopes] ->
+      when dict.get(scope, ident) is {
+        Some([]) ->
+          fail common_utils.fail_msg("PUT-ting uninitialized variable: ", ident)
+        Some([bind, ..binds]) ->
+          [
+            dict.insert(
+              scope,
+              ident,
+              [
+                common_utils.internal_put_data(bind, additional_fields, expr),
+                ..binds
+              ],
+            ),
+            ..outer_scopes
+          ]
+        None ->
+          [
             scope,
-            ident,
-            [expr],
-            with: fn(_, bindings, _) {
-              when bindings is {
-                [] ->
-                  fail common_utils.fail_msg(
-                    "PUT-ting uninitialized variable: ",
-                    ident,
-                  )
-                [bind, ..binds] ->
-                  Some(
-                    [
-                      common_utils.internal_put_data(
-                        bind,
-                        additional_fields,
-                        expr,
-                      ),
-                      ..binds
-                    ],
-                  )
-              }
-            },
-          ),
-          ..scopes
-        ]
-    },
-    gs,
-  )
+            ..internal_put_scopes(ident, additional_fields, expr, outer_scopes)
+          ]
+      }
+  }
 }
 
 /// PUSH-es a new local scope on top of the existing

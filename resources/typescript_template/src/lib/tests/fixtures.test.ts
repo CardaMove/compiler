@@ -4,7 +4,7 @@
  * to the one Aiken produced (`fixtures.json`, regenerated with `npm run fixtures`).
  */
 import { describe, expect, test } from "vitest";
-import { Dict, Value } from "@meshsdk/core";
+import { Dict, Value, bool } from "@meshsdk/core";
 import * as assets from "../stdlib/assets";
 import { Data, bytes, fromCbor, int, str, toCbor } from "../stdlib/data";
 import * as dict from "../stdlib/dict";
@@ -22,7 +22,7 @@ import {
 } from "../stdlib/transaction";
 import * as assets_utils from "../utils/assets_utils";
 import * as coin_utils from "../utils/coin_utils";
-import { Coin } from "../utils/coin_utils";
+import { Coin, CoinStore } from "../utils/coin_utils";
 import * as common_utils from "../utils/common_utils";
 import {
   CPS,
@@ -35,6 +35,7 @@ import {
   reference,
 } from "../utils/common_utils";
 import * as global_storage_utils from "../utils/global_storage_utils";
+import * as ir_utils from "../utils/ir_utils";
 import * as reference_utils from "../utils/reference_utils";
 import * as scope_utils from "../utils/scope_utils";
 import * as signer_utils from "../utils/signer_utils";
@@ -64,7 +65,7 @@ function sample_state(): ProgramState {
         str("addr1"),
         insert_all<Data>(dict.empty(), [
           [str("Oracle<lovelace>"), ScopePtr(int(1), str("x"), int(2))],
-          [str("__COIN__Coin<lovelace>"), Coin(int(10))],
+          [str("CoinStore<lovelace>"), CoinStore(Coin(int(10)))],
         ]),
       ],
     ]),
@@ -76,7 +77,7 @@ function signer_scope(addr: string): CPS {
 }
 
 function signer_ref(): Reference<Signer> {
-  return reference(ScopeRef(ScopePtr(int(1), str("signer"), int(1))), []);
+  return reference(ScopeRef(ScopePtr(int(0), str("signer"), int(0))), []);
 }
 
 const lovelace = TypeWithnessC(str("lovelace"), []);
@@ -108,7 +109,7 @@ function scope_scenarios(): Record<string, () => Data> {
   cps = scope_utils.push_scope(cps);
   cps = scope_utils.post_scope(str("y"), int(3), cps);
   const after_posts = cps;
-  cps = scope_utils.put_scope(str("x"), [], int(4), cps);
+  cps = scope_utils.put_scope(str("x"), [int(2)], int(4), cps);
   cps = scope_utils.pop_scope(cps);
   cps = scope_utils.put_scope(str("x"), [int(1)], str("b"), cps);
   const final_cps = cps;
@@ -133,11 +134,14 @@ function reference_scenarios(): Record<string, () => Data> {
     "reference.make_ref_x": () => reference_utils.make_ref(str("x"), [], cps),
     "reference.make_ref_y": () => ref_y,
     "reference.extend_ref": () => reference_utils.extend_ref(ref_y, [int(3), int(4)]),
+    "reference.deref_scope": () => reference_utils.deref(ref_y, cps),
     "reference.deref_global": () => reference_utils.deref(reference(gref.list[0], [int(1)]), cps),
     "reference.put_deref_scope": () =>
       cps_data(
         reference_utils.put_deref(reference(ScopeRef(ScopePtr(int(0), str("y"), int(0))), [int(1)]), [], str("w"), cps),
       ),
+    "reference.put_deref_made_ref": () =>
+      cps_data(reference_utils.put_deref(reference_utils.make_ref(str("x"), [], cps), [], int(5), cps)),
     "reference.put_deref_global": () => cps_data(reference_utils.put_deref(gref, [int(2)], int(99), cps)),
   };
 }
@@ -165,10 +169,24 @@ function global_storage_scenarios(): Record<string, () => Data> {
   };
 }
 
+function ir_scenarios(): Record<string, () => Data> {
+  return {
+    "ir.global": () => ir_utils.global_IR(str("addr1"), oracle_lovelace, sample_state()),
+    "ir.exists": () => ({
+      list: [
+        bool(ir_utils.exists_IR(str("addr1"), oracle_lovelace, sample_state())),
+        bool(ir_utils.exists_IR(str("addr2"), oracle_lovelace, sample_state())),
+        bool(ir_utils.exists_IR(str("addr3"), oracle_lovelace, sample_state())),
+      ],
+    }),
+  };
+}
+
 function signer_scenarios(): Record<string, () => Data> {
   const tx: TxView = { ...placeholder(), extra_signatories: [str("first_signer"), str("second_signer")] };
   return {
     "signer.address_of": () => signer_utils.address_of(signer_ref(), signer_scope("addr9"))[0],
+    "signer.address_of_ir": () => signer_utils.address_of_IR(Signer(str("addr9"))),
     "signer.get_tx_signer": () => signer_utils.get_tx_signer(tx),
   };
 }
@@ -251,11 +269,16 @@ function coin_scenarios(): Record<string, () => Data> {
   ]);
   const with_assets = coin_utils.add_assets_to_state(sample_state(), outputs);
   const coin_ref: Reference<Coin> = reference(
-    GlobalStorageRef(str("addr1"), TypeWithnessC(str("__COIN__Coin"), [lovelace])),
-    [],
+    GlobalStorageRef(str("addr1"), TypeWithnessC(str("CoinStore"), [lovelace])),
+    // The `coin` field of the CoinStore
+    [int(0)],
   );
   const direct_state = ProgramState(
-    dict.insert(dict.empty(), str("addr1"), dict.insert<Data>(dict.empty(), str("__COIN__Coin<lovelace>"), Coin(int(10)))),
+    dict.insert(
+      dict.empty(),
+      str("addr1"),
+      dict.insert<Data>(dict.empty(), str("CoinStore<lovelace>"), CoinStore(Coin(int(10)))),
+    ),
   );
   const [withdrawn, withdraw_cps] = coin_utils.withdraw(signer_ref(), int(4), lovelace, signer_scope("addr1"));
   const [extracted, extract_cps] = coin_utils.extract(coin_ref, int(3), lovelace, [[], direct_state]);
@@ -269,6 +292,11 @@ function coin_scenarios(): Record<string, () => Data> {
     "coin.extract_coin": () => extracted,
     "coin.extract_cps": () => cps_data(extract_cps),
     "coin.merge_cps": () => cps_data(coin_utils.merge(coin_ref, Coin(int(5)), lovelace, [[], direct_state])[1]),
+    "coin.coin_store": () =>
+      ir_utils.global_IR(str("addr1"), TypeWithnessC(str("CoinStore"), [lovelace]), with_assets),
+    // The balance of the outputs, not added to the one already in the state
+    "coin.spec_balance": () => coin_utils.spec_balance(str("addr1"), lovelace, with_assets),
+    "coin.spec_balance_missing": () => coin_utils.spec_balance(str("addr2"), lovelace, with_assets),
   };
 }
 
@@ -296,12 +324,18 @@ function timestamp_scenarios(): Record<string, () => Data> {
   const cps: CPS = [[dict.empty()], ProgramState(dict.empty())];
   const with_range = (range: interval.Interval): TxView => ({ ...placeholder(), validity_range: range });
   const negative = timestamp_utils.add_timestamp_to_cps(with_range(interval.between(-1001, -1000)), cps);
+  const with_time = timestamp_utils.add_timestamp_to_state(
+    with_range(interval.between(1700000000000, 1700000060000)),
+    sample_state(),
+  );
   return {
     "timestamp.odd_range": () =>
       cps_data(timestamp_utils.add_timestamp_to_cps(with_range(interval.between(1000, 1101)), cps)),
     // Aiken's `/` rounds towards negative infinity
     "timestamp.negative_range": () => cps_data(negative),
     "timestamp.now_seconds": () => timestamp_utils.now_seconds(negative)[0],
+    "timestamp.spec_now_seconds": () => timestamp_utils.spec_now_seconds(with_time),
+    "timestamp.removed": () => timestamp_utils.remove_timestamp_from_state(with_time),
   };
 }
 
@@ -310,6 +344,7 @@ const scenarios: Record<string, () => Data> = {
   ...scope_scenarios(),
   ...reference_scenarios(),
   ...global_storage_scenarios(),
+  ...ir_scenarios(),
   ...signer_scenarios(),
   ...state_scenarios(),
   ...coin_scenarios(),
